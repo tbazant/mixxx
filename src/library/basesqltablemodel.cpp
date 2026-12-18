@@ -49,6 +49,9 @@ BaseSqlTableModel::BaseSqlTableModel(
 }
 
 BaseSqlTableModel::~BaseSqlTableModel() {
+    if (m_trackSource && m_trackSource->isLastFilterSource(this, m_tableName)) {
+        m_trackSource->setLastFilterSource(nullptr, QString());
+    }
 }
 
 void BaseSqlTableModel::initSortColumnMapping() {
@@ -293,6 +296,13 @@ void BaseSqlTableModel::doSelect(bool sortOnly) {
         // in when only the sort column or order changes (see bug #17304).
         // BaseTrackCache::sort() handles an empty previous result by leaving
         // the view empty instead of re-filtering.
+        if (sortOnly && !m_trackSource->isLastFilterSource(this, m_tableName)) {
+            // The cached filter result in m_trackSource does not belong to this
+            // model or table (e.g. another model or saved search was active, or
+            // this model was just loaded). Fall back to filterAndSort().
+            sortOnly = false;
+        }
+
         if (sortOnly) {
             m_trackSource->sort(m_trackSourceOrderBy,
                     &m_trackSortOrder);
@@ -304,6 +314,7 @@ void BaseSqlTableModel::doSelect(bool sortOnly) {
                     m_sortColumns,
                     m_tableColumns.size() - 1, // exclude the 1st column with the id
                     &m_trackSortOrder);
+            m_trackSource->setLastFilterSource(this, m_tableName);
         }
 
         // Re-map track IDs to their position in m_trackSortOrder, which was

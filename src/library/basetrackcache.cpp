@@ -457,6 +457,8 @@ void BaseTrackCache::filterAndSort(const QSet<TrackId>& trackIds,
         // otherwise feed the sort-only path as a frozen membership.
         m_trackOrder.resize(0);
         trackToIndex->clear();
+        m_pLastFilterSource = nullptr;
+        m_lastFilterTableName.clear();
         return;
     }
 

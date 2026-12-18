@@ -65,6 +65,7 @@ void SavedSearchFeature::bindSearchboxWidget(WSearchLineEdit* pSearchboxWidget) 
 
 void SavedSearchFeature::activate() {
     emit saveModelState();
+    m_savedSearchTableModel.select();
     emit showTrackModel(&m_savedSearchTableModel);
     emit enableCoverArtDisplay(true);
 }

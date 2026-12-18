@@ -85,6 +85,15 @@ class BaseTrackCache : public QObject {
     virtual void sort(const QString& orderByClause,
             QHash<TrackId, int>* trackToIndex);
 
+    bool isLastFilterSource(const void* pSource, const QString& tableName) const {
+        return m_pLastFilterSource == pSource && m_lastFilterTableName == tableName;
+    }
+
+    void setLastFilterSource(const void* pSource, const QString& tableName) {
+        m_pLastFilterSource = pSource;
+        m_lastFilterTableName = tableName;
+    }
+
     virtual bool isCached(TrackId trackId) const;
     virtual void ensureCached(TrackId trackId);
 
@@ -133,6 +142,9 @@ class BaseTrackCache : public QObject {
 
     // Temporary storage for filterAndSort() and sort()
     QVector<TrackId> m_trackOrder;
+
+    const void* m_pLastFilterSource{nullptr};
+    QString m_lastFilterTableName;
 
     // Remember key and value of the most recent cache lookup to avoid querying
     // the global track cache again and again while populating the columns
