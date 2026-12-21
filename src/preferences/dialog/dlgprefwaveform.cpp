@@ -7,6 +7,7 @@
 #include "library/library.h"
 #include "moc_dlgprefwaveform.cpp"
 #include "preferences/waveformsettings.h"
+#include "util/cmdlineargs.h"
 #include "util/db/dbconnectionpooled.h"
 #include "waveform/overviewtype.h"
 #include "waveform/renderers/waveformwidgetrenderer.h"
@@ -88,9 +89,6 @@ DlgPrefWaveform::DlgPrefWaveform(
     //: options for "Text height limit"
     untilMarkTextHeightLimitComboBox->addItem(tr("1/3 of waveform viewer"));
     untilMarkTextHeightLimitComboBox->addItem(tr("Entire waveform viewer"));
-
-    stemDisplayModeComboBox->addItem(tr("Overlapping"));
-    stemDisplayModeComboBox->addItem(tr("Stacked"));
 
     // Adopt tr string from first GLSL hint
     requiresGLSLLabel2->setText(requiresGLSLLabel->text());
@@ -229,6 +227,8 @@ DlgPrefWaveform::DlgPrefWaveform(
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
             &DlgPrefWaveform::slotSetUntilMarkTextHeightLimit);
+
+#ifdef __STEM__
     connect(stemReorderLayerOnChangedCheckBox,
             &QCheckBox::clicked,
             this,
@@ -241,10 +241,23 @@ DlgPrefWaveform::DlgPrefWaveform(
             &QDoubleSpinBox::valueChanged,
             this,
             &DlgPrefWaveform::slotStemOutlineOpacity);
+    stemDisplayModeComboBox->addItem(tr("Overlapping"));
+    stemDisplayModeComboBox->addItem(tr("Stacked"));
     connect(stemDisplayModeComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
             &DlgPrefWaveform::slotStemDisplayMode);
+#else
+    stemOpacityLabel->hide();
+    stemOpacityMainLabel->hide();
+    stemOpacityOutlineLabel->hide();
+    stemDisplayModeLabel->hide();
+    requiresGLSLLabel2->hide();
+    stemReorderLayerOnChangedCheckBox->hide();
+    stemOpacitySpinBox->hide();
+    stemOutlineOpacitySpinBox->hide();
+    stemDisplayModeComboBox->hide();
+#endif
 
     setScrollSafeGuardForAllInputWidgets(this);
 }
@@ -268,7 +281,15 @@ void DlgPrefWaveform::slotUpdate() {
                 pFactory->getBackendFromConfig() != WaveformWidgetBackend::None;
         useAccelerationCheckBox->setChecked(isAccelerationEnabled);
     } else {
-        openGlStatusData->setText(tr("OpenGL not available") + ": " + pFactory->getOpenGLVersion());
+        const QString openGlVersion = pFactory->getOpenGLVersion();
+        if (CmdlineArgs::Instance().getSafeMode()) {
+            openGlStatusData->setText(tr("OpenGL disabled in safe mode"));
+        } else if (openGlVersion.isEmpty()) {
+            openGlStatusData->setText(tr("OpenGL not available"));
+        } else {
+            openGlStatusData->setText(
+                    tr("OpenGL version not supported: %1").arg(openGlVersion));
+        }
         useAccelerationCheckBox->setEnabled(false);
         useAccelerationCheckBox->setChecked(false);
     }
@@ -315,10 +336,12 @@ void DlgPrefWaveform::slotUpdate() {
             WaveformWidgetFactory::toUntilMarkTextHeightLimitIndex(
                     pFactory->getUntilMarkTextHeightLimit()));
 
+#ifdef __STEM__
     stemReorderLayerOnChangedCheckBox->setChecked(pFactory->isStemReorderOnChange());
     stemOpacitySpinBox->setValue(pFactory->getStemOpacity());
     stemOutlineOpacitySpinBox->setValue(pFactory->getStemOutlineOpacity());
     stemDisplayModeComboBox->setCurrentIndex(pFactory->isStemSplitTracks() ? 1 : 0);
+#endif
 
     OverviewType cfgOverviewType =
             m_pConfig->getValue<OverviewType>(kOverviewTypeCfgKey, OverviewType::RGB);
@@ -411,7 +434,29 @@ void DlgPrefWaveform::slotResetToDefaults() {
     // 50 (center) is default
     playMarkerPositionSlider->setValue(50);
 
+    // Beats/time until next marker. The widgets are connected to the
+    // slotSetUntilMark*() slots, so this applies the defaults instantly.
+    untilMarkShowBeatsCheckBox->setChecked(
+            WaveformWidgetFactory::kUntilMarkShowBeatsDefault);
+    untilMarkShowTimeCheckBox->setChecked(
+            WaveformWidgetFactory::kUntilMarkShowTimeDefault);
+    untilMarkAlignComboBox->setCurrentIndex(
+            WaveformWidgetFactory::kUntilMarkAlignDefaultIndex);
+    untilMarkTextPointSizeSpinBox->setValue(
+            WaveformWidgetFactory::kUntilMarkTextPointSizeDefault);
+    untilMarkTextHeightLimitComboBox->setCurrentIndex(
+            WaveformWidgetFactory::kUntilMarkTextHeightLimitDefaultIndex);
+#ifdef __STEM__
+    stemOpacitySpinBox->setValue(WaveformWidgetFactory::kStemOpacityDefault);
+    stemOutlineOpacitySpinBox->setValue(
+            WaveformWidgetFactory::kStemOutlineOpacityDefault);
+    // The checkbox is connected to clicked(), which is not emitted when it is
+    // changed programmatically. Apply the default explicitly.
+    stemReorderLayerOnChangedCheckBox->setChecked(
+            WaveformWidgetFactory::kStemReorderOnChangeDefault);
+    slotStemReorderOnChange(WaveformWidgetFactory::kStemReorderOnChangeDefault);
     stemDisplayModeComboBox->setCurrentIndex(0);
+#endif
 }
 
 void DlgPrefWaveform::slotSetFrameRate(int frameRate) {
@@ -513,12 +558,18 @@ void DlgPrefWaveform::updateWaveformTypeOptions(bool useWaveform) {
     splitLeftRightCheckBox->setEnabled(useWaveform &&
             (supportedOptions &
                     allshader::WaveformRendererSignalBase::Option::SplitStereoSignal));
+    // Stacked waveform always supports stereo coloration, so auto-tick it
+    if (type == WaveformWidgetType::Stacked) {
+        splitLeftRightCheckBox->setChecked(true);
+    } else {
+        splitLeftRightCheckBox->setChecked(useWaveform &&
+                (supportedOptions &
+                        allshader::WaveformRendererSignalBase::Option::SplitStereoSignal));
+    }
+
     highDetailCheckBox->setEnabled(useWaveform &&
             (supportedOptions &
                     allshader::WaveformRendererSignalBase::Option::HighDetail));
-    splitLeftRightCheckBox->setChecked(splitLeftRightCheckBox->isEnabled() &&
-            (currentOptions &
-                    allshader::WaveformRendererSignalBase::Option::SplitStereoSignal));
     highDetailCheckBox->setChecked(highDetailCheckBox->isEnabled() &&
             (currentOptions & allshader::WaveformRendererSignalBase::Option::HighDetail));
 #else
@@ -569,14 +620,12 @@ void DlgPrefWaveform::updateWaveformGeneralOptionsEnabled() {
 }
 
 void DlgPrefWaveform::updateStemOptionsEnabled() {
-#ifndef MIXXX_USE_QOPENGL
-    const bool stemsSupported = false;
-#else
+#if defined(MIXXX_USE_QOPENGL) && defined(__STEM__)
     auto* pFactory = WaveformWidgetFactory::instance();
     const bool stemsSupported =
             pFactory->widgetTypeSupportsStems() &&
             pFactory->getBackendFromConfig() == WaveformWidgetBackend::AllShader;
-#endif
+
     bool enabled = useWaveformCheckBox->isChecked();
     stemOpacityMainLabel->setEnabled(stemsSupported && enabled);
     stemOpacityOutlineLabel->setEnabled(stemsSupported && enabled);
@@ -586,6 +635,7 @@ void DlgPrefWaveform::updateStemOptionsEnabled() {
     stemOutlineOpacitySpinBox->setEnabled(stemsSupported && enabled);
     stemDisplayModeComboBox->setEnabled(stemsSupported && enabled);
     requiresGLSLLabel2->setVisible(!stemsSupported && enabled);
+#endif
 }
 
 void DlgPrefWaveform::updateWaveformGainEnabled() {
@@ -692,6 +742,7 @@ void DlgPrefWaveform::slotSetUntilMarkTextHeightLimit(int index) {
             WaveformWidgetFactory::toUntilMarkTextHeightLimit(index));
 }
 
+#ifdef __STEM__
 void DlgPrefWaveform::slotStemOpacity(float value) {
     WaveformWidgetFactory::instance()->setStemOpacity(value);
 }
@@ -707,6 +758,7 @@ void DlgPrefWaveform::slotStemOutlineOpacity(float value) {
 void DlgPrefWaveform::slotStemDisplayMode(int index) {
     WaveformWidgetFactory::instance()->setStemSplitTracks(index == 1);
 }
+#endif
 
 void DlgPrefWaveform::calculateCachedWaveformDiskUsage() {
     AnalysisDao analysisDao(m_pConfig);
