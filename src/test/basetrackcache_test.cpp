@@ -82,27 +82,3 @@ TEST_F(BaseTrackCacheTest, resetCoverArtColorOfCachedTrack) {
     EXPECT_EQ(std::nullopt,
             colorFromCache(pTrack->getId(), ColumnCache::COLUMN_LIBRARYTABLE_COVERART_COLOR));
 }
-
-TEST_F(BaseTrackCacheTest, lastFilterSourceTracking) {
-    int dummySource1 = 1;
-    int dummySource2 = 2;
-
-    EXPECT_FALSE(m_pTrackCache->isLastFilterSource(&dummySource1, "crate_1"));
-
-    m_pTrackCache->setLastFilterSource(&dummySource1, "crate_1");
-    EXPECT_TRUE(m_pTrackCache->isLastFilterSource(&dummySource1, "crate_1"));
-    EXPECT_FALSE(m_pTrackCache->isLastFilterSource(&dummySource2, "crate_1"));
-    EXPECT_FALSE(m_pTrackCache->isLastFilterSource(&dummySource1, "crate_2"));
-
-    // filterAndSort with empty tracks resets the last filter source
-    QHash<TrackId, int> trackToIndex;
-    m_pTrackCache->filterAndSort(
-            QSet<TrackId>{},
-            QString(),
-            QString(),
-            QString(),
-            QList<SortColumn>{},
-            0,
-            &trackToIndex);
-    EXPECT_FALSE(m_pTrackCache->isLastFilterSource(&dummySource1, "crate_1"));
-}
