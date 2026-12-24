@@ -1488,6 +1488,8 @@ add_library(
   src/library/export/trackexportwizard.cpp
   src/library/export/trackexportworker.cpp
   src/library/externaltrackcollection.cpp
+  src/library/genre/genrefeature.cpp
+  src/library/genre/genretablemodel.cpp
   src/library/itunes/itunesdao.cpp
   src/library/itunes/itunesfeature.cpp
   src/library/itunes/itunesimporter.cpp
@@ -2998,6 +3000,7 @@ if(BUILD_TESTING)
     src/test/enginesynctest.cpp
     src/test/fileinfo_test.cpp
     src/test/frametest.cpp
+    src/test/genre_test.cpp
     src/test/globaltrackcache_test.cpp
     src/test/hotcuecontrol_test.cpp
     src/test/hotcueorderbyposition_test.cpp
@@ -5469,7 +5472,7 @@ if(NOT CPACK_DEBIAN_PACKAGE_RELEASE)
   set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 endif()
 
-set(CPACK_DEBIAN_DISTRIBUTION_RELEASES noble resolute stonking)
+set(CPACK_DEBIAN_DISTRIBUTION_RELEASES noble resolute stonking tenacious)
 set(CPACK_DEBIAN_SOURCE_DIR ${CMAKE_SOURCE_DIR})
 set(
   CPACK_DEBIAN_UPLOAD_PPA_SCRIPT
@@ -5574,4 +5577,16 @@ if(APPLE AND MACOS_BUNDLE)
     @ONLY
   )
   install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/BundleInstall.cmake")
+endif()
+
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+  # Generate hierarchical source groups that mirror the folder structure when
+  # using Xcode. Has to be done after all sources have been added.
+  get_target_property(MIXXX_LIB_SOURCES mixxx-lib SOURCES)
+  list(FILTER MIXXX_LIB_SOURCES INCLUDE REGEX "^src/.*") # Ignore files outside src, e.g. lib/apple
+  source_group(
+    TREE ${CMAKE_CURRENT_SOURCE_DIR}/src
+    PREFIX "Source Files"
+    FILES ${MIXXX_LIB_SOURCES}
+  )
 endif()

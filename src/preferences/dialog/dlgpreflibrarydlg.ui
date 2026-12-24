@@ -298,6 +298,59 @@
        </widget>
       </item>
 
+      <item row="11" column="0" colspan="3">
+       <widget class="QCheckBox" name="checkBox_show_genres">
+        <property name="toolTip">
+         <string>Show Genres in the library sidebar</string>
+        </property>
+        <property name="text">
+         <string>Show Genres in library sidebar</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="12" column="0" colspan="3">
+       <widget class="QCheckBox" name="checkBox_update_genre_on_drop">
+        <property name="toolTip">
+         <string>Automatically add genre when tracks are dropped onto a genre item in the sidebar</string>
+        </property>
+        <property name="text">
+         <string>Update genre when dragging tracks to GENRES</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="13" column="0" colspan="3">
+       <layout class="QHBoxLayout" name="horizontalLayout_update_genre_id3">
+        <item>
+         <spacer name="horizontalSpacer_genre_indent">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeType">
+           <enum>QSizePolicy::Fixed</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QCheckBox" name="checkBox_update_genre_id3_on_drop">
+          <property name="toolTip">
+           <string>Write updated genre directly to file tags on disk when dragging tracks</string>
+          </property>
+          <property name="text">
+           <string>Update track's ID3 as well</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+
      </layout>
     </widget>
    </item><!-- Track Table View -->
@@ -695,6 +748,9 @@
   <tabstop>btn_library_font</tabstop>
   <tabstop>spinbox_bpm_precision</tabstop>
   <tabstop>checkbox_played_track_color</tabstop>
+  <tabstop>checkBox_show_genres</tabstop>
+  <tabstop>checkBox_update_genre_on_drop</tabstop>
+  <tabstop>checkBox_update_genre_id3_on_drop</tabstop>
   <tabstop>spinBox_search_debouncing_timeout</tabstop>
   <tabstop>checkBox_enable_search_completions</tabstop>
   <tabstop>checkBox_enable_search_history_shortcuts</tabstop>

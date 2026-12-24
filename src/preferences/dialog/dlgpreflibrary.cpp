@@ -163,6 +163,11 @@ DlgPrefLibrary::DlgPrefLibrary(
             this,
             &DlgPrefLibrary::slotSyncTrackMetadataToggled);
 
+    connect(checkBox_update_genre_on_drop,
+            &QCheckBox::toggled,
+            checkBox_update_genre_id3_on_drop,
+            &QCheckBox::setEnabled);
+
     setScrollSafeGuardForAllInputWidgets(this);
 
     // Initialize the controls after all slots have been connected
@@ -253,6 +258,10 @@ void DlgPrefLibrary::slotResetToDefaults() {
     spinbox_bpm_precision->setValue(BaseTrackTableModel::kBpmColumnPrecisionDefault);
     checkbox_played_track_color->setChecked(
             BaseTrackTableModel::kApplyPlayedTrackColorDefault);
+    checkBox_show_genres->setChecked(true);
+    checkBox_update_genre_on_drop->setChecked(true);
+    checkBox_update_genre_id3_on_drop->setChecked(false);
+    checkBox_update_genre_id3_on_drop->setEnabled(true);
 
     radioButton_cover_art_fetcher_medium->setChecked(true);
 
@@ -390,6 +399,15 @@ void DlgPrefLibrary::slotUpdate() {
                     mixxx::library::prefs::kApplyPlayedTrackColorConfigKey,
                     BaseTrackTableModel::kApplyPlayedTrackColorDefault);
     checkbox_played_track_color->setChecked(applyPlayedTrackColor);
+
+    checkBox_show_genres->setChecked(m_pConfig->getValue(
+            kShowGenresConfigKey, true));
+    bool updateGenreOnDrop = m_pConfig->getValue(
+            kUpdateGenreOnDropConfigKey, true);
+    checkBox_update_genre_on_drop->setChecked(updateGenreOnDrop);
+    checkBox_update_genre_id3_on_drop->setEnabled(updateGenreOnDrop);
+    checkBox_update_genre_id3_on_drop->setChecked(m_pConfig->getValue(
+            kUpdateGenreId3OnDropConfigKey, false));
 }
 
 void DlgPrefLibrary::slotCancel() {
@@ -608,6 +626,13 @@ void DlgPrefLibrary::slotApply() {
     m_pConfig->set(
             mixxx::library::prefs::kApplyPlayedTrackColorConfigKey,
             ConfigValue(checkbox_played_track_color->isChecked()));
+
+    m_pConfig->set(kShowGenresConfigKey,
+            ConfigValue(checkBox_show_genres->isChecked()));
+    m_pConfig->set(kUpdateGenreOnDropConfigKey,
+            ConfigValue(checkBox_update_genre_on_drop->isChecked()));
+    m_pConfig->set(kUpdateGenreId3OnDropConfigKey,
+            ConfigValue(checkBox_update_genre_id3_on_drop->isChecked()));
 
     // TODO(rryan): Don't save here.
     m_pConfig->save();

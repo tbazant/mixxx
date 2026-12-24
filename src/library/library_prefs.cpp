@@ -119,3 +119,18 @@ const ConfigKey mixxx::library::prefs::kTagFetcherApplyCoverConfigKey =
         ConfigKey{
                 mixxx::library::prefs::kConfigGroup,
                 QStringLiteral("TagFetcherApplyCover")};
+
+const ConfigKey mixxx::library::prefs::kShowGenresConfigKey =
+        ConfigKey{
+                mixxx::library::prefs::kConfigGroup,
+                QStringLiteral("ShowGenres")};
+
+const ConfigKey mixxx::library::prefs::kUpdateGenreOnDropConfigKey =
+        ConfigKey{
+                mixxx::library::prefs::kConfigGroup,
+                QStringLiteral("UpdateGenreOnDrop")};
+
+const ConfigKey mixxx::library::prefs::kUpdateGenreId3OnDropConfigKey =
+        ConfigKey{
+                mixxx::library::prefs::kConfigGroup,
+                QStringLiteral("UpdateGenreId3OnDrop")};

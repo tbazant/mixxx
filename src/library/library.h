@@ -19,6 +19,7 @@ class AnalysisFeature;
 class BrowseFeature;
 class ControlObject;
 class CrateFeature;
+class GenreFeature;
 class LibraryControl;
 class LibraryFeature;
 class LibraryTableModel;
@@ -190,6 +191,7 @@ class Library: public QObject {
     MixxxLibraryFeature* m_pMixxxLibraryFeature;
     PlaylistFeature* m_pPlaylistFeature;
     CrateFeature* m_pCrateFeature;
+    GenreFeature* m_pGenreFeature;
     SavedSearchFeature* m_pSavedSearchFeature;
     AnalysisFeature* m_pAnalysisFeature;
     BrowseFeature* m_pBrowseFeature;

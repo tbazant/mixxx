@@ -60,6 +60,12 @@ extern const ConfigKey kTagFetcherApplyTagsConfigKey;
 
 extern const ConfigKey kTagFetcherApplyCoverConfigKey;
 
+extern const ConfigKey kShowGenresConfigKey;
+
+extern const ConfigKey kUpdateGenreOnDropConfigKey;
+
+extern const ConfigKey kUpdateGenreId3OnDropConfigKey;
+
 } // namespace prefs
 
 } // namespace library
