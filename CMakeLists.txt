@@ -1488,6 +1488,8 @@ add_library(
   src/library/export/trackexportwizard.cpp
   src/library/export/trackexportworker.cpp
   src/library/externaltrackcollection.cpp
+  src/library/genre/genrefeature.cpp
+  src/library/genre/genretablemodel.cpp
   src/library/itunes/itunesdao.cpp
   src/library/itunes/itunesfeature.cpp
   src/library/itunes/itunesimporter.cpp
@@ -2995,6 +2997,7 @@ if(BUILD_TESTING)
     src/test/enginesynctest.cpp
     src/test/fileinfo_test.cpp
     src/test/frametest.cpp
+    src/test/genre_test.cpp
     src/test/globaltrackcache_test.cpp
     src/test/hotcuecontrol_test.cpp
     src/test/hotcueorderbyposition_test.cpp

@@ -14,6 +14,7 @@
 #include "library/export/libraryexporter.h"
 #endif
 #include "library/externaltrackcollection.h"
+#include "library/genre/genrefeature.h"
 #include "library/itunes/itunesfeature.h"
 #include "library/library_prefs.h"
 #include "library/librarycontrol.h"
@@ -73,6 +74,7 @@ Library::Library(
           m_pMixxxLibraryFeature(nullptr),
           m_pPlaylistFeature(nullptr),
           m_pCrateFeature(nullptr),
+          m_pGenreFeature(nullptr),
           m_pAnalysisFeature(nullptr) {
     qRegisterMetaType<LibraryRemovalType>("LibraryRemovalType");
 
@@ -129,6 +131,12 @@ Library::Library(
             &Library::exportCrate, // signal-to-signal
             Qt::DirectConnection);
 #endif
+
+    if (m_pConfig->getValue(
+                mixxx::library::prefs::kShowGenresConfigKey, true)) {
+        m_pGenreFeature = new GenreFeature(this, m_pConfig);
+        addFeature(m_pGenreFeature);
+    }
 
     m_pBrowseFeature = new BrowseFeature(
             this, m_pConfig, pRecordingManager);
