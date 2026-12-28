@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QModelIndex>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QUrl>
@@ -15,6 +16,7 @@
 class Library;
 class TrackCollection;
 class TrackCollectionManager;
+class WLibrarySidebar;
 
 class GenreFeature : public LibraryFeature {
     Q_OBJECT
@@ -28,6 +30,8 @@ class GenreFeature : public LibraryFeature {
     QVariant title() override;
 
     TreeItemModel* sidebarModel() const override;
+
+    void bindSidebarWidget(WLibrarySidebar* pSidebarWidget) override;
 
     bool dropAcceptChild(const QModelIndex& index,
             const QList<QUrl>& urls,
@@ -43,8 +47,13 @@ class GenreFeature : public LibraryFeature {
     void slotTracksChanged(const QSet<TrackId>& trackIds);
 
   private:
+    bool isChildIndexSelectedInSidebar(const QModelIndex& index) const;
+
     TrackCollectionManager* m_pTrackCollectionManager;
     TrackCollection* m_pTrackCollection;
     TreeItemModel* m_pSidebarModel;
     GenreTableModel m_genreTableModel;
+    QPointer<WLibrarySidebar> m_pSidebarWidget;
+    QModelIndex m_lastClickedIndex;
+    bool m_rootActivated;
 };

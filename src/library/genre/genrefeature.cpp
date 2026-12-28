@@ -16,6 +16,7 @@
 #include "track/track.h"
 #include "util/assert.h"
 #include "util/dnd.h"
+#include "widget/wlibrarysidebar.h"
 
 const QString GenreFeature::kNoGenreDataKey = QStringLiteral("__NO_GENRE__");
 
@@ -24,7 +25,10 @@ GenreFeature::GenreFeature(Library* pLibrary, UserSettingsPointer pConfig)
           m_pTrackCollectionManager(pLibrary->trackCollectionManager()),
           m_pTrackCollection(pLibrary->trackCollectionManager()->internalCollection()),
           m_pSidebarModel(new TreeItemModel(this)),
-          m_genreTableModel(this, pLibrary->trackCollectionManager()) {
+          m_genreTableModel(this, pLibrary->trackCollectionManager()),
+          m_pSidebarWidget(nullptr),
+          m_lastClickedIndex(QModelIndex()),
+          m_rootActivated(false) {
     m_pSidebarModel->setRootItem(TreeItem::newRoot(this));
     rebuildChildModel();
 
@@ -56,7 +60,17 @@ TreeItemModel* GenreFeature::sidebarModel() const {
     return m_pSidebarModel;
 }
 
+void GenreFeature::bindSidebarWidget(WLibrarySidebar* pSidebarWidget) {
+    m_pSidebarWidget = pSidebarWidget;
+}
+
+bool GenreFeature::isChildIndexSelectedInSidebar(const QModelIndex& index) const {
+    return m_pSidebarWidget && index.isValid() && m_pSidebarWidget->isChildIndexSelected(index);
+}
+
 void GenreFeature::activate() {
+    m_lastClickedIndex = QModelIndex();
+    m_rootActivated = true;
     m_genreTableModel.selectGenre(QString(), false);
     emit showTrackModel(&m_genreTableModel);
     emit enableCoverArtDisplay(true);
@@ -67,6 +81,8 @@ void GenreFeature::activateChild(const QModelIndex& index) {
     if (!pTreeItem) {
         return;
     }
+    m_lastClickedIndex = index;
+    m_rootActivated = false;
     QString data = pTreeItem->getData().toString();
     bool isNoGenre = (data == kNoGenreDataKey);
     m_genreTableModel.selectGenre(data, isNoGenre);
@@ -82,7 +98,9 @@ void GenreFeature::slotTracksChanged(const QSet<TrackId>& trackIds) {
         }
     }
     rebuildChildModel();
-    if (!m_genreTableModel.selectedGenre().isEmpty() || m_genreTableModel.isNoGenre()) {
+    if (!m_genreTableModel.selectedGenre().isEmpty() || m_genreTableModel.isNoGenre() ||
+            (m_pSidebarWidget && m_pSidebarWidget->isFeatureRootIndexSelected(this)) ||
+            (!m_pSidebarWidget && m_rootActivated)) {
         m_genreTableModel.select();
     }
 }
@@ -92,7 +110,29 @@ void GenreFeature::rebuildChildModel() {
     VERIFY_OR_DEBUG_ASSERT(pRootItem != nullptr) {
         return;
     }
-    m_pSidebarModel->removeRows(0, pRootItem->childRows());
+
+    bool childWasSelected = false;
+    bool rootWasSelected = false;
+    QString activeGenreKey;
+    int previousSelectedRow = -1;
+
+    if (isChildIndexSelectedInSidebar(m_lastClickedIndex) ||
+            (!m_pSidebarWidget && m_lastClickedIndex.isValid())) {
+        childWasSelected = true;
+        previousSelectedRow = m_lastClickedIndex.row();
+        TreeItem* pItem = m_pSidebarModel->getItem(m_lastClickedIndex);
+        if (pItem) {
+            activeGenreKey = pItem->getData().toString();
+        }
+        if (activeGenreKey.isEmpty()) {
+            activeGenreKey = m_genreTableModel.isNoGenre()
+                    ? kNoGenreDataKey
+                    : m_genreTableModel.selectedGenre();
+        }
+    } else if ((m_pSidebarWidget && m_pSidebarWidget->isFeatureRootIndexSelected(this)) ||
+            (!m_pSidebarWidget && m_rootActivated)) {
+        rootWasSelected = true;
+    }
 
     QSqlQuery query(m_pTrackCollection->database());
     query.prepare(QStringLiteral(
@@ -143,31 +183,99 @@ void GenreFeature::rebuildChildModel() {
         }
     }
 
-    std::vector<std::unique_ptr<TreeItem>> modelRows;
-    modelRows.reserve(genreSummaries.size() + (noGenreSummary.getTrackCount() > 0 ? 1 : 0));
+    struct DesiredItem {
+        QString dataKey;
+        QString label;
+    };
+    std::vector<DesiredItem> desiredItems;
+    desiredItems.reserve(genreSummaries.size() + (noGenreSummary.getTrackCount() > 0 ? 1 : 0));
 
     for (auto it = genreSummaries.constBegin(); it != genreSummaries.constEnd(); ++it) {
         const GenreSummary& summary = it.value();
-        auto pTreeItem = TreeItem::newRoot(this);
-        pTreeItem->setData(summary.getName());
-        pTreeItem->setLabel(QStringLiteral("%1 (%2) %3")
-                .arg(summary.getName(),
-                     QString::number(summary.getTrackCount()),
-                     summary.getTrackDurationText()));
-        modelRows.push_back(std::move(pTreeItem));
+        desiredItems.push_back({
+            summary.getName(),
+            QStringLiteral("%1 (%2) %3")
+                    .arg(summary.getName(),
+                         QString::number(summary.getTrackCount()),
+                         summary.getTrackDurationText())
+        });
     }
 
     if (noGenreSummary.getTrackCount() > 0) {
-        auto pNoGenreItem = TreeItem::newRoot(this);
-        pNoGenreItem->setData(kNoGenreDataKey);
-        pNoGenreItem->setLabel(QStringLiteral("%1 (%2) %3")
-                .arg(tr("No Genre"),
-                     QString::number(noGenreSummary.getTrackCount()),
-                     noGenreSummary.getTrackDurationText()));
-        modelRows.push_back(std::move(pNoGenreItem));
+        desiredItems.push_back({
+            kNoGenreDataKey,
+            QStringLiteral("%1 (%2) %3")
+                    .arg(tr("No Genre"),
+                         QString::number(noGenreSummary.getTrackCount()),
+                         noGenreSummary.getTrackDurationText())
+        });
+    }
+
+    bool sameKeys = (pRootItem->childRows() == static_cast<int>(desiredItems.size()));
+    if (sameKeys) {
+        for (int i = 0; i < pRootItem->childRows(); ++i) {
+            TreeItem* pChild = pRootItem->child(i);
+            if (!pChild || pChild->getData().toString() != desiredItems[i].dataKey) {
+                sameKeys = false;
+                break;
+            }
+        }
+    }
+
+    if (sameKeys) {
+        for (int i = 0; i < pRootItem->childRows(); ++i) {
+            TreeItem* pChild = pRootItem->child(i);
+            if (pChild && pChild->getLabel() != desiredItems[i].label) {
+                pChild->setLabel(desiredItems[i].label);
+                m_pSidebarModel->triggerRepaint(m_pSidebarModel->index(i, 0));
+            }
+        }
+        return;
+    }
+
+    m_pSidebarModel->removeRows(0, pRootItem->childRows());
+
+    std::vector<std::unique_ptr<TreeItem>> modelRows;
+    modelRows.reserve(desiredItems.size());
+    for (const auto& item : desiredItems) {
+        auto pTreeItem = TreeItem::newRoot(this);
+        pTreeItem->setData(item.dataKey);
+        pTreeItem->setLabel(item.label);
+        modelRows.push_back(std::move(pTreeItem));
     }
 
     m_pSidebarModel->insertTreeItemRows(std::move(modelRows), 0);
+
+    if (childWasSelected) {
+        QModelIndex newIndex;
+        for (int row = 0; row < m_pSidebarModel->rowCount(); ++row) {
+            QModelIndex idx = m_pSidebarModel->index(row, 0);
+            TreeItem* pItem = m_pSidebarModel->getItem(idx);
+            if (pItem && pItem->getData().toString() == activeGenreKey) {
+                newIndex = idx;
+                break;
+            }
+        }
+
+        if (newIndex.isValid()) {
+            m_lastClickedIndex = newIndex;
+            emit featureSelect(this, newIndex);
+        } else if (m_pSidebarModel->rowCount() > 0) {
+            int targetRow = std::max(0, std::min(previousSelectedRow, m_pSidebarModel->rowCount() - 1));
+            newIndex = m_pSidebarModel->index(targetRow, 0);
+            m_lastClickedIndex = newIndex;
+            activateChild(newIndex);
+            emit featureSelect(this, newIndex);
+        } else {
+            m_lastClickedIndex = QModelIndex();
+            activate();
+            emit featureSelect(this, QModelIndex());
+        }
+    } else if (rootWasSelected) {
+        emit featureSelect(this, QModelIndex());
+    } else {
+        m_lastClickedIndex = QModelIndex();
+    }
 }
 
 bool GenreFeature::dragMoveAcceptChild(const QModelIndex& index, const QList<QUrl>& urls) {
