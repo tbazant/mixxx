@@ -51,7 +51,9 @@ WEffectSelector QAbstractScrollArea,
 WSearchLineEdit,
 WSearchLineEdit QAbstractScrollArea,
 #fadeModeCombobox,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit,
+#comboBoxTransitionUnit QAbstractScrollArea {
   font-family: "Open Sans";
   font-weight: normal;
   font-style: normal;
@@ -133,7 +135,10 @@ WEffectSelector::down-arrow,
 WEffectSelector::indicator:unchecked,
 #fadeModeCombobox QAbstractScrollArea,
 #fadeModeCombobox::item,
-#fadeModeCombobox::indicator:unchecked {
+#fadeModeCombobox::indicator:unchecked,
+#comboBoxTransitionUnit QAbstractScrollArea,
+#comboBoxTransitionUnit::item,
+#comboBoxTransitionUnit::indicator:unchecked {
   color: #060613;
   background-color: #aab2b7;
   }
@@ -146,7 +151,9 @@ WBeatSpinBox,
   background-color: #8D98A3;
   }
   #fadeModeCombobox,
-  #fadeModeCombobox::down-arrow {
+  #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionUnit,
+  #comboBoxTransitionUnit::down-arrow {
     color: #000;
     background-color: #99a0a4;
   }
@@ -179,7 +186,9 @@ WCoverArtMenu::item:selected,
 WEffectSelector::item:selected,
 WEffectSelector::indicator:unchecked:selected,
 #fadeModeCombobox::item:selected,
-#fadeModeCombobox::indicator:unchecked:selected {
+#fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionUnit::item:selected,
+#comboBoxTransitionUnit::indicator:unchecked:selected {
   background-color: lightgray;
   color: #000;
   /* remove OS focus indicator */
@@ -198,11 +207,13 @@ WEffectSelector::indicator:unchecked:selected,
   /* Remove 3D border from unchecked effects checkmark space */
   WEffectSelector::item:selected,
   WSearchLineEdit::item:selected,
-  #fadeModeCombobox::item:selected {
+  #fadeModeCombobox::item:selected,
+  #comboBoxTransitionUnit::item:selected {
     border: 0px;
   }
   WEffectSelector::indicator:unchecked:selected,
-  #fadeModeCombobox::indicator:unchecked:selected {
+  #fadeModeCombobox::indicator:unchecked:selected,
+  #comboBoxTransitionUnit::indicator:unchecked:selected {
     border: 1px solid lightgray;
   }
 
@@ -246,13 +257,16 @@ WEffectSelector,
 WEffectSelector QAbstractScrollArea,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit,
+#comboBoxTransitionUnit QAbstractScrollArea,
 #LibraryFeatureControls QPushButton:enabled,
 WBeatSpinBox,
 #spinBoxTransition {
   font-size: 13px;
   }
 WEffectSelector QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   min-width: 160px;
   }
 WEffectSelector:!editable,
@@ -269,7 +283,8 @@ QPlainTextEdit QMenu,
 WCueMenuPopup,
 WCoverArtMenu,
 WEffectSelector QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   border-width: 1px;
   border-style: solid;
   border-color: #060613;
@@ -277,19 +292,22 @@ WEffectSelector QAbstractScrollArea,
 
   WEffectSelector:!editable,
   WEffectSelector:!editable:on,
-  #fadeModeCombobox {
+  #fadeModeCombobox,
+  #comboBoxTransitionUnit {
     padding-left: 3px;
     }
     WEffectSelector {
       margin-top: 0px;
       margin-bottom: 0px;
       }
-    #fadeModeCombobox {
+    #fadeModeCombobox,
+    #comboBoxTransitionUnit {
       margin: 0px 0px 2px 1px;
       height: 20px;
     }
   WEffectSelector::drop-down,
-  #fadeModeCombobox::drop-down {
+  #fadeModeCombobox::drop-down,
+  #comboBoxTransitionUnit::drop-down {
     border: 0px;
     }
     WEffectSelector::drop-down,
@@ -297,11 +315,14 @@ WEffectSelector QAbstractScrollArea,
       height: 18px;
     }
     #fadeModeCombobox::drop-down,
-    #fadeModeCombobox::down-arrow {
+    #fadeModeCombobox::down-arrow,
+    #comboBoxTransitionUnit::drop-down,
+    #comboBoxTransitionUnit::down-arrow {
       height: 20px;
     }
     WEffectSelector::down-arrow,
-    #fadeModeCombobox::down-arrow {
+    #fadeModeCombobox::down-arrow,
+    #comboBoxTransitionUnit::down-arrow {
       border-width: 0px 0px 0px 1px;
       margin: 0px;
       image: url(skin:/btn/btn_spin_down.png) no-repeat;
@@ -326,6 +347,10 @@ WEffectSelector QAbstractScrollArea,
   #fadeModeCombobox::indicator,
   #fadeModeCombobox::drop-down,
   #fadeModeCombobox::indicator:unchecked,
+  #comboBoxTransitionUnit::checked,
+  #comboBoxTransitionUnit::indicator,
+  #comboBoxTransitionUnit::drop-down,
+  #comboBoxTransitionUnit::indicator:unchecked,
   WTrackMenu QMenu QCheckBox {
     /*padding: 0px;*/
     margin: 0px;
@@ -334,7 +359,8 @@ WEffectSelector QAbstractScrollArea,
     border: 0px solid transparent;
   }
   WEffectSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     width: 13px;
     height: 13px;
     border: 1px solid #191f24;
@@ -344,7 +370,8 @@ WEffectSelector QAbstractScrollArea,
   }
   /* hover over checked effect */
   WEffectSelector::item:checked:selected,
-  #fadeModeCombobox::item:checked:selected {
+  #fadeModeCombobox::item:checked:selected,
+  #comboBoxTransitionUnit::item:checked:selected {
     background-color: #8699b8;
   }
   /* checked checkbox */
@@ -353,7 +380,8 @@ WEffectSelector QAbstractScrollArea,
   WTrackTableViewHeader QMenu QCheckBox::indicator:checked,
   WTrackMenu QMenu QCheckBox::indicator:checked,
   WEffectSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     border-color: #1a2025;
     background-color: #f90562;
     image: url(skin:/btn/btn_lib_checkmark_black.svg);
@@ -694,7 +722,9 @@ WTrackTableViewHeader QMenu::indicator:unchecked:selected,
 WEffectSelector::indicator:unchecked,
 WEffectSelector::indicator:unchecked:selected,
 #fadeModeCombobox::indicator:unchecked,
-#fadeModeCombobox::indicator:unchecked:selected {
+#fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionUnit::indicator:unchecked,
+#comboBoxTransitionUnit::indicator:unchecked:selected {
   image: none;
 }
 
@@ -975,7 +1005,8 @@ WLibrary { margin: 2px 3px 0px 0px; }
   border: 1px solid #99a0a4;
   font-size: 10px;
   }
-  #fadeModeCombobox {
+  #fadeModeCombobox,
+  #comboBoxTransitionUnit {
     margin: 1px 2px 3px 1px;
     /* this is required to apply the custom styles */
     border: 0px solid #99a0a4;

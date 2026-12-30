@@ -92,6 +92,19 @@ class DeckAttributes : public QObject {
         return m_rateRatio.get();
     }
 
+    double bpm() const;
+    void setBpm(double bpm);
+    double fileBpm() const;
+    void triggerBeatSyncPhase();
+    void setSyncEnabled(bool enabled);
+    bool isSyncEnabled() const;
+    void setQuantize(bool enabled);
+    void setKeylock(bool enabled);
+
+    double filterLow() const;
+    void setFilterLow(double value);
+    void resetFilterLow();
+
     TrackPointer getLoadedTrack() const;
 
   signals:
@@ -141,6 +154,14 @@ class DeckAttributes : public QObject {
     ControlProxy m_trackSamples;
     ControlProxy m_sampleRate;
     ControlProxy m_rateRatio;
+    ControlProxy m_bpm;
+    ControlProxy m_fileBpm;
+    ControlProxy m_beatSyncPhase;
+    ControlProxy m_syncEnabled;
+    ControlProxy m_quantize;
+    ControlProxy m_keylock;
+    ControlProxy m_filterLow;
+    ControlProxy m_filterLowSetDefault;
     BaseTrackPlayer* m_pPlayer;
 };
 
@@ -170,7 +191,13 @@ class AutoDJProcessor : public QObject {
         FadeAtOutroStart,
         FixedFullTrack,
         FixedSkipSilence,
-        FixedStartCenterSkipSilence
+        FixedStartCenterSkipSilence,
+        BeatmatchIntroOutroEnd
+    };
+
+    enum class TransitionUnit {
+        Seconds = 0,
+        Beats = 1
     };
 
     AutoDJProcessor(QObject* pParent,
@@ -188,8 +215,24 @@ class AutoDJProcessor : public QObject {
         return m_transitionTime;
     }
 
+    int getTransitionBeats() const {
+        return m_transitionBeats;
+    }
+
+    TransitionUnit getTransitionUnit() const {
+        return m_transitionUnit;
+    }
+
     TransitionMode getTransitionMode() const {
         return m_transitionMode;
+    }
+
+    bool getSyncBpm() const {
+        return m_bSyncBpm;
+    }
+
+    double getSyncBpmMaxDiff() const {
+        return m_syncBpmMaxDiff;
     }
 
     PlaylistTableModel* getTableModel() const {
@@ -200,7 +243,15 @@ class AutoDJProcessor : public QObject {
 
     void setTransitionTime(int seconds);
 
+    void setTransitionBeats(int beats);
+
+    void setTransitionUnit(TransitionUnit unit);
+
     void setTransitionMode(TransitionMode newMode);
+
+    void setSyncBpm(bool enable);
+
+    void setSyncBpmMaxDiff(double maxDiff);
 
     AutoDJError shufflePlaylist(const QModelIndexList& selectedIndices);
     AutoDJError skipNext();
@@ -219,6 +270,10 @@ class AutoDJProcessor : public QObject {
     void autoDJStateChanged(AutoDJProcessor::AutoDJState state);
     void autoDJError(AutoDJProcessor::AutoDJError error);
     void transitionTimeChanged(int time);
+    void transitionBeatsChanged(int beats);
+    void transitionUnitChanged(AutoDJProcessor::TransitionUnit unit);
+    void transitionModeChanged(AutoDJProcessor::TransitionMode mode);
+    void syncBpmChanged(bool enabled);
     void randomTrackRequested(int tracksToAdd);
 
   private slots:
@@ -241,6 +296,7 @@ class AutoDJProcessor : public QObject {
     void controlShuffle(double value);
     void controlSkipNext(double value);
     void controlAddRandomTrack(double value);
+    void controlSyncBpm(double value);
     void slotNumberOfDecksChanged(int decks);
 
   protected:
@@ -286,6 +342,11 @@ class AutoDJProcessor : public QObject {
             double fromDeckSecond,
             double fadeEndSecond,
             double toDeckStartSecond);
+    void updateBpmSync(DeckAttributes* pFromDeck, DeckAttributes* pToDeck);
+    void resetBpmSync();
+    void applyBpmRamp(DeckAttributes* pDeck, double position);
+    void applyEqTransition(DeckAttributes* pFromDeck, DeckAttributes* pToDeck, double progress);
+    void resetEqControls();
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);
@@ -299,13 +360,29 @@ class AutoDJProcessor : public QObject {
     // present.
     bool removeTrackFromTopOfQueue(TrackPointer pTrack);
     void maybeFillRandomTracks();
+    void recalculateTransitions();
     UserSettingsPointer m_pConfig;
     parented_ptr<PlaylistTableModel> m_pAutoDJTableModel;
 
     AutoDJState m_eState;
     double m_transitionProgress;
     double m_transitionTime; // the desired value set by the user
+    int m_transitionBeats;
+    TransitionUnit m_transitionUnit;
     TransitionMode m_transitionMode;
+    bool m_bSyncBpm;
+    double m_syncBpmMaxDiff;
+    ControlPushButton m_syncBpmControl;
+
+    bool m_syncActive;
+    double m_syncTargetBpm;
+    double m_syncRampStartBpm;
+    double m_syncRampStartPos;
+    double m_syncRampEndPos;
+    bool m_bInBpmRamp;
+
+    bool m_eqTransitionActive;
+
     bool m_crossfaderStartCenter;
 
     PlayerManagerInterface* m_pPlayerManager;

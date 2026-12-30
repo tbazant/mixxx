@@ -24,6 +24,8 @@ WEffectChainPresetSelector,
 WEffectChainPresetSelector QAbstractScrollArea,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit,
+#comboBoxTransitionUnit QAbstractScrollArea,
 #LibraryFeatureControls QPushButton,
 #LibraryFeatureControls QLabel,
 #LibraryFeatureControls QRadioButton,
@@ -127,13 +129,15 @@ WEffectChainPresetSelector QAbstractScrollArea {
   }
   WEffectSelector::indicator:checked,
   WEffectChainPresetSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     margin: 2px;
   }
   WEffectSelector::down-arrow,
   WEffectChainPresetSelector::down-arrow,
   WSearchLineEdit::down-arrow,
   #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionUnit::down-arrow,
   WTrackTableView::indicator {
     border: 0;
     padding: 0;
@@ -155,7 +159,11 @@ WSearchLineEdit::drop-down,
 #fadeModeCombobox::checked,
 #fadeModeCombobox::indicator,
 #fadeModeCombobox::indicator:unchecked,
-#fadeModeCombobox::drop-down {
+#fadeModeCombobox::drop-down,
+#comboBoxTransitionUnit::checked,
+#comboBoxTransitionUnit::indicator,
+#comboBoxTransitionUnit::indicator:unchecked,
+#comboBoxTransitionUnit::drop-down {
   padding: 0px;
   margin: 0px;
   image: none;
@@ -166,7 +174,8 @@ WSearchLineEdit::drop-down,
 WEffectSelector::item:selected,
 WEffectChainPresetSelector:item:selected,
 WSearchLineEdit::item:selected,
-#fadeModeCombobox::item:selected {
+#fadeModeCombobox::item:selected,
+#comboBoxTransitionUnit::item:selected {
   border: 0px;
 }
 
@@ -183,7 +192,8 @@ WSearchLineEdit::item:selected,
   }
   WEffectSelector::indicator:checked,
   WEffectChainPresetSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     width: 13px;
     height: 13px;
   }
@@ -243,6 +253,8 @@ WEffectChainPresetSelector,
 WEffectChainPresetSelector QAbstractScrollArea,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionUnit,
+#comboBoxTransitionUnit QAbstractScrollArea,
 #LibraryFeatureControls QLabel,
 #SkinSettingsButton,
 #SkinSettingsNumToggle,
@@ -647,7 +659,8 @@ WEffectSelector {
 WEffectChainPresetSelector {
   border:  0px;
 }
-#fadeModeCombobox {
+#fadeModeCombobox,
+#comboBoxTransitionUnit {
   height: 18px;
   margin: 0px 0px 3px 1px;
   padding: 1px 0px 1px 4px;
@@ -683,7 +696,8 @@ WEffectChainPresetSelector {
   WEffectSelector QAbstractScrollArea,
   WEffectChainPresetSelector QAbstractScrollArea,
   WSearchLineEdit QAbstractScrollArea,
-  #fadeModeCombobox QAbstractScrollArea {
+  #fadeModeCombobox QAbstractScrollArea,
+  #comboBoxTransitionUnit QAbstractScrollArea {
     border: 1px solid #444;
     border-radius: 2px;
     padding: 0px;
@@ -692,7 +706,8 @@ WEffectChainPresetSelector {
   /* checked item */
   WEffectSelector:checked,
   WEffectChainPresetSelector:checked,
-  #fadeModeCombobox:checked {
+  #fadeModeCombobox:checked,
+  #comboBoxTransitionUnit:checked {
     /* not applied
     padding-left: 5px;	*/
     padding: 0px;
@@ -703,14 +718,16 @@ WEffectChainPresetSelector {
   WEffectSelector::item:selected,
   WEffectChainPresetSelector::item:selected,
   WSearchLineEdit::item:selected,
-  #fadeModeCombobox::item:selected {
+  #fadeModeCombobox::item:selected,
+  #comboBoxTransitionUnit::item:selected {
   /* Already one of those properties destroys font config and
      puts tick mark behind text:
     margin: 0px;
     padding: 0px; */
   }
   WEffectSelector::indicator,
-  #fadeModeCombobox::indicator {
+  #fadeModeCombobox::indicator,
+  #comboBoxTransitionUnit::indicator {
   /* This is sufficient to completely hide the tick mark, but
     this alone would show an empty, shadowed box instead of tick mark
     background-color: transparent;*/

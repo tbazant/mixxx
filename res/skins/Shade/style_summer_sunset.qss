@@ -31,7 +31,10 @@ WEffectSelector::down-arrow,
 WEffectSelector::indicator:unchecked,
 #fadeModeCombobox QAbstractScrollArea,
 #fadeModeCombobox::item,
-#fadeModeCombobox::indicator:unchecked {
+#fadeModeCombobox::indicator:unchecked,
+#comboBoxTransitionUnit QAbstractScrollArea,
+#comboBoxTransitionUnit::item,
+#comboBoxTransitionUnit::indicator:unchecked {
   color: #101307;
   background-color: #ad9e4f;
 }
@@ -41,7 +44,9 @@ WBeatSpinBox,
 #spinBoxTransition::up-button,
 #spinBoxTransition::down-button,
 #fadeModeCombobox,
-#fadeModeCombobox::down-arrow {
+#fadeModeCombobox::down-arrow,
+#comboBoxTransitionUnit,
+#comboBoxTransitionUnit::down-arrow {
   color: #060613;
   background-color: #998A3C;
 }
@@ -82,7 +87,9 @@ WCoverArtMenu::item:selected,
 WEffectSelector::item:selected,
 WEffectSelector::indicator:unchecked:selected,
 #fadeModeCombobox::item:selected,
-#fadeModeCombobox::indicator:unchecked:selected {
+#fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionUnit::item:selected,
+#comboBoxTransitionUnit::indicator:unchecked:selected {
   background-color: #d9c663;
   }
   /* required on Windows since the QAbstractItemViews don't inherit styles from
@@ -93,12 +100,14 @@ WEffectSelector::indicator:unchecked:selected,
     selection-background-color: #d9c663;
   }
   WEffectSelector::indicator:unchecked:selected,
-  #fadeModeCombobox::indicator:unchecked:selected {
+  #fadeModeCombobox::indicator:unchecked:selected,
+  #comboBoxTransitionUnit::indicator:unchecked:selected {
     border-color: #d9c663;
   }
   /* hover over checked effect */
   WEffectSelector::item:checked:selected,
-  #fadeModeCombobox::item:checked:selected {
+  #fadeModeCombobox::item:checked:selected,
+  #comboBoxTransitionUnit::item:checked:selected {
     background-color: #887a35;
   }
   /* unchecked menu checkbox */
@@ -114,7 +123,8 @@ WEffectSelector::indicator:unchecked:selected,
   WTrackTableViewHeader QMenu QCheckBox::indicator:checked,
   WTrackMenu QMenu QCheckBox::indicator:checked,
   WEffectSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     border-color: #222;
     background-color: #4bcf09;
   }
