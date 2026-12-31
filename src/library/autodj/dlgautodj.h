@@ -44,7 +44,11 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     void autoDJStateChanged(AutoDJProcessor::AutoDJState state);
     void updateSelectionInfo();
     void slotTransitionModeChanged(int comboboxIndex);
+    void slotTransitionStrategyChanged(int comboboxIndex);
+    void slotTransitionUnitChanged(int comboboxIndex);
     void slotRepeatPlaylistChanged(bool checked);
+    void transitionBeatsChanged(int beats);
+    void transitionUnitChanged(AutoDJProcessor::TransitionUnit unit);
 
   signals:
     void addRandomTrackButton(bool buttonChecked);

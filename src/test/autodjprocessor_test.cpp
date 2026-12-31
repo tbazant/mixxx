@@ -55,9 +55,43 @@ class FakeDeck : public BaseTrackPlayer {
               introEndPos(ConfigKey(group, "intro_end_position")),
               outroStartPos(ConfigKey(group, "outro_start_position")),
               outroEndPos(ConfigKey(group, "outro_end_position")),
-              orientation(ConfigKey(group, "orientation")) {
+              orientation(ConfigKey(group, "orientation")),
+              bpm(ConfigKey(group, "bpm")),
+              fileBpm(ConfigKey(group, "file_bpm")),
+              beatSyncPhase(ConfigKey(group, "beatsync_phase")),
+              syncEnabled(ConfigKey(group, "sync_enabled")),
+              quantize(ConfigKey(group, "quantize")),
+              keylock(ConfigKey(group, "keylock")),
+              filterLow(ConfigKey(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1")), 0.0, 4.0, 1.0),
+              filterLowSetDefault(ConfigKey(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1_set_default"))),
+              quickEffectFilter(ConfigKey(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1")), 0.0, 1.0, 0.5),
+              quickEffectFilterSetDefault(ConfigKey(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1_set_default"))) {
         play.setButtonMode(mixxx::control::ButtonMode::Toggle);
         repeat.setButtonMode(mixxx::control::ButtonMode::Toggle);
+        beatSyncPhase.setButtonMode(mixxx::control::ButtonMode::Trigger);
+        syncEnabled.setButtonMode(mixxx::control::ButtonMode::Toggle);
+        quantize.setButtonMode(mixxx::control::ButtonMode::Toggle);
+        keylock.setButtonMode(mixxx::control::ButtonMode::Toggle);
+        filterLow.set(1.0);
+        filterLowSetDefault.setButtonMode(mixxx::control::ButtonMode::Trigger);
+        filterLowSetDefault.connectValueChangeRequest(
+                this,
+                [this](double v) {
+                    if (v > 0.0) {
+                        filterLow.set(1.0);
+                    }
+                });
+        quickEffectFilter.set(0.5);
+        quickEffectFilterSetDefault.setButtonMode(mixxx::control::ButtonMode::Trigger);
+        quickEffectFilterSetDefault.connectValueChangeRequest(
+                this,
+                [this](double v) {
+                    if (v > 0.0) {
+                        quickEffectFilter.set(0.5);
+                    }
+                });
+        introStartPos.set(Cue::kNoPosition);
+        introEndPos.set(Cue::kNoPosition);
         outroStartPos.set(Cue::kNoPosition);
         outroEndPos.set(Cue::kNoPosition);
         orientation.set(orient);
@@ -67,6 +101,10 @@ class FakeDeck : public BaseTrackPlayer {
         loadedTrack = pTrack;
         trackSamples.set(pTrack->getDuration() * pTrack->getSampleRate() * 2);
         samplerate.set(pTrack->getSampleRate());
+        if (pTrack->getBpm() > 0) {
+            bpm.set(pTrack->getBpm());
+            fileBpm.set(pTrack->getBpm());
+        }
         emit newTrackLoaded(pTrack);
     }
 
@@ -79,6 +117,8 @@ class FakeDeck : public BaseTrackPlayer {
 
     void fakeUnloadingTrackEvent(TrackPointer pTrack) {
         play.set(0.0);
+        bpm.set(0.0);
+        fileBpm.set(0.0);
         emit loadingTrack(TrackPointer(), pTrack);
         loadedTrack.reset();
         emit playerEmpty();
@@ -126,6 +166,16 @@ class FakeDeck : public BaseTrackPlayer {
     ControlObject outroStartPos;
     ControlObject outroEndPos;
     ControlObject orientation;
+    ControlObject bpm;
+    ControlObject fileBpm;
+    ControlPushButton beatSyncPhase;
+    ControlPushButton syncEnabled;
+    ControlPushButton quantize;
+    ControlPushButton keylock;
+    ControlObject filterLow;
+    ControlPushButton filterLowSetDefault;
+    ControlObject quickEffectFilter;
+    ControlPushButton quickEffectFilterSetDefault;
 };
 
 class MockPlayerManager : public PlayerManagerInterface {
@@ -2055,4 +2105,1129 @@ TEST_F(AutoDJProcessorTest, FadeToDeck2_ZeroTransition_DelayedPlaypositionAfterS
     EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
     EXPECT_DOUBLE_EQ(0.0, deck1.play.get());
     EXPECT_DOUBLE_EQ(1.0, deck2.play.get());
+}
+
+TEST_F(AutoDJProcessorTest, FullIntroOutro_SyncBpm_RampsAndMatches) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
+    pProcessor->setSyncBpm(true);
+    EXPECT_TRUE(pProcessor->getSyncBpm());
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    // Track 1 on Deck 1 with 124 BPM, 100 seconds
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(124.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+    EXPECT_DOUBLE_EQ(124.0, deck1.bpm.get());
+
+    // Track 2 on Deck 2 with 128 BPM, 100 seconds
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(128.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    // Outro from 60s (0.6) to 70s (0.7) on Deck 1
+    // Intro from 10s (0.1) to 40s (0.4) on Deck 2
+    const double kSamplesPerSecond = kChannelCount * pTrack1->getSampleRate();
+    deck1.outroStartPos.set(60 * kSamplesPerSecond);
+    deck1.outroEndPos.set(70 * kSamplesPerSecond);
+    deck2.introStartPos.set(10 * kSamplesPerSecond);
+    deck2.introEndPos.set(40 * kSamplesPerSecond);
+
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Target BPM = (124 + 128) / 2 = 126 BPM.
+    // Deck 2 is prepared at target BPM = 126.
+    EXPECT_DOUBLE_EQ(126.0, deck2.bpm.get());
+
+    // Deck 1 is at start (0.0). Ramp start is at fadeBeginPos (0.6) - rampLength (0.25) = 0.35.
+    // At position 0.2, Deck 1 BPM is still 124.0.
+    deck1.playposition.set(0.2);
+    EXPECT_DOUBLE_EQ(124.0, deck1.bpm.get());
+
+    // At position 0.475 (halfway between 0.35 and 0.60):
+    // BPM should be 124 + (126 - 124) * 0.5 = 125.0.
+    deck1.playposition.set(0.475);
+    EXPECT_NEAR(125.0, deck1.bpm.get(), 0.01);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Seek to outro start cue (0.6). Fading begins!
+    // Deck 1 BPM should have fully reached target BPM (126.0).
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(126.0, deck1.bpm.get());
+    EXPECT_DOUBLE_EQ(126.0, deck2.bpm.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.quantize.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.syncEnabled.get());
+    EXPECT_DOUBLE_EQ(1.0, deck1.syncEnabled.get());
+
+    // Complete fade
+    deck1.playposition.set(0.7);
+    deck1.play.set(0.0);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel1]"), false));
+
+    deck2.playposition.set(0.4);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
+    EXPECT_DOUBLE_EQ(0.0, deck2.syncEnabled.get());
+}
+
+TEST_F(AutoDJProcessorTest, FullIntroOutro_SyncBpm_ExceedsMaxDiffFallback) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
+    pProcessor->setSyncBpm(true);
+    pProcessor->setSyncBpmMaxDiff(10.0);
+    EXPECT_DOUBLE_EQ(10.0, pProcessor->getSyncBpmMaxDiff());
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    // Track 1 with 120 BPM
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(120.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    // Track 2 with 140 BPM (diff = 20 > maxDiff 10)
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(140.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    const double kSamplesPerSecond = kChannelCount * pTrack1->getSampleRate();
+    deck1.outroStartPos.set(60 * kSamplesPerSecond);
+    deck1.outroEndPos.set(70 * kSamplesPerSecond);
+    deck2.introStartPos.set(10 * kSamplesPerSecond);
+    deck2.introEndPos.set(40 * kSamplesPerSecond);
+
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Sync should be skipped: Deck 2 BPM remains at 140.0
+    EXPECT_DOUBLE_EQ(140.0, deck2.bpm.get());
+
+    // Advance Deck 1: BPM should remain at 120.0 (no ramp)
+    deck1.playposition.set(0.5);
+    EXPECT_DOUBLE_EQ(120.0, deck1.bpm.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(120.0, deck1.bpm.get());
+    EXPECT_DOUBLE_EQ(140.0, deck2.bpm.get());
+}
+
+TEST_F(AutoDJProcessorTest, FullIntroOutro_SyncBpm_DisabledFallback) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
+    pProcessor->setSyncBpm(false);
+    EXPECT_FALSE(pProcessor->getSyncBpm());
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(124.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(128.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    const double kSamplesPerSecond = kChannelCount * pTrack1->getSampleRate();
+    deck1.outroStartPos.set(60 * kSamplesPerSecond);
+    deck1.outroEndPos.set(70 * kSamplesPerSecond);
+    deck2.introStartPos.set(10 * kSamplesPerSecond);
+    deck2.introEndPos.set(40 * kSamplesPerSecond);
+
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Sync disabled: Deck 2 remains at 128.0
+    EXPECT_DOUBLE_EQ(128.0, deck2.bpm.get());
+
+    deck1.playposition.set(0.5);
+    EXPECT_DOUBLE_EQ(124.0, deck1.bpm.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(124.0, deck1.bpm.get());
+    EXPECT_DOUBLE_EQ(128.0, deck2.bpm.get());
+}
+
+TEST_F(AutoDJProcessorTest, BeatmatchIntroOutroEnd_AlignmentAndBpmSync) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd);
+    EXPECT_EQ(AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd, pProcessor->getTransitionMode());
+
+    pProcessor->setTransitionUnit(AutoDJProcessor::TransitionUnit::Beats);
+    EXPECT_EQ(AutoDJProcessor::TransitionUnit::Beats, pProcessor->getTransitionUnit());
+
+    pProcessor->setTransitionBeats(16);
+    EXPECT_EQ(16, pProcessor->getTransitionBeats());
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    // Track 1 with 120 BPM, duration 100s
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(120.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    // Track 2 with 128 BPM, duration 100s
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(128.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    // Outro end cue at 90s, Intro end cue at 20s
+    const double kSamplesPerSecond = kChannelCount * pTrack1->getSampleRate();
+    deck1.outroEndPos.set(90 * kSamplesPerSecond);
+    deck2.introEndPos.set(20 * kSamplesPerSecond);
+
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Target BPM: (120 + 128) / 2 = 124.0 BPM
+    EXPECT_DOUBLE_EQ(124.0, deck2.bpm.get());
+    EXPECT_DOUBLE_EQ(1.0, deck1.keylock.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.keylock.get());
+
+    // 16 beats at 124 BPM = 16 * 60 / 124 = 7.741935... seconds
+    const double expectedTransitionSec = 16.0 * 60.0 / 124.0;
+    const double expectedFromFadeBegin = (90.0 - expectedTransitionSec) / 100.0;
+    const double expectedToStart = (20.0 - expectedTransitionSec) / 100.0;
+
+    EXPECT_NEAR(expectedToStart, deck2.playposition.get(), 0.001);
+
+    // Initial position is 0.0, so BPM is the original track 1 BPM (120.0)
+    EXPECT_DOUBLE_EQ(120.0, deck1.bpm.get());
+
+    // Skipping to ~40% (or halfway to fade begin): BPM increases smoothly in equal steps
+    deck1.playposition.set(0.40);
+    double expectedBpmAt40 = 120.0 + (0.40 / expectedFromFadeBegin) * (124.0 - 120.0);
+    EXPECT_NEAR(expectedBpmAt40, deck1.bpm.get(), 0.001);
+
+    // Skipping to ~3/4 (75%) of the track: BPM adjusts proportionally according to position
+    deck1.playposition.set(0.75);
+    double expectedBpmAt75 = 120.0 + (0.75 / expectedFromFadeBegin) * (124.0 - 120.0);
+    EXPECT_NEAR(expectedBpmAt75, deck1.bpm.get(), 0.001);
+
+    // Skipping back to the beginning (0.0): BPM returns to original 120.0
+    deck1.playposition.set(0.0);
+    EXPECT_DOUBLE_EQ(120.0, deck1.bpm.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // At fade begin, BPM should reach 124.0 exactly
+    deck1.playposition.set(expectedFromFadeBegin);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_NEAR(124.0, deck1.bpm.get(), 0.001);
+    EXPECT_DOUBLE_EQ(124.0, deck2.bpm.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.quantize.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.syncEnabled.get());
+    EXPECT_DOUBLE_EQ(1.0, deck1.syncEnabled.get());
+}
+
+TEST_F(AutoDJProcessorTest, BeatmatchIntroOutroEnd_FallbackNoCues) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd);
+    pProcessor->setTransitionUnit(AutoDJProcessor::TransitionUnit::Seconds);
+    pProcessor->setTransitionTime(10);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(120.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(124.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    // No cues set on either deck.
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Target BPM: (120 + 124) / 2 = 122.0 BPM
+    EXPECT_DOUBLE_EQ(122.0, deck2.bpm.get());
+
+    // Transition point for Track 1 is track end (100s), fadeBegin = 100 - 10 = 90s (0.90)
+    // Transition point for Track 2 is transitionLength (10s), startPos = 10 - 10 = 0s (0.00)
+    EXPECT_NEAR(0.0, deck2.playposition.get(), 0.001);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    deck1.playposition.set(0.90);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_NEAR(122.0, deck1.bpm.get(), 0.001);
+    EXPECT_DOUBLE_EQ(122.0, deck2.bpm.get());
+}
+
+TEST_F(AutoDJProcessorTest, BeatmatchIntroOutroEnd_ExceedsMaxDiffFallback) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd);
+    pProcessor->setSyncBpmMaxDiff(10.0);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    // Track 1: 120 BPM
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    pTrack1->trySetBpm(120.0);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    // Track 2: 140 BPM (diff = 20 > 10)
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+    pTrack2->trySetBpm(140.0);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // BPM difference exceeds maxDiff: no sync, deck 2 remains at 140.0
+    EXPECT_DOUBLE_EQ(140.0, deck2.bpm.get());
+
+    deck1.playposition.set(0.5);
+    EXPECT_DOUBLE_EQ(120.0, deck1.bpm.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_EqLowCurveAndReset) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::SwapBass);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    // Initial state: both decks have LOW EQ at 1.0 (normal)
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // Before transition (fadeBeginPos is 0.8 for 20s transition on 100s track)
+    deck1.playposition.set(0.7);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Transition starts at 0.8 (progress = 0.0)
+    // SwapBass: next track LOW EQ set to 0.0, current track at 1.0
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+
+    // Quarter way through transition (progress = 0.25 at pos = 0.85, progress < 0.5)
+    // SwapBass: current track stays at 1.0, next track stays at 0.0
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+
+    // Halfway through transition (progress = 0.50 at pos = 0.90, progress >= 0.5)
+    // SwapBass: current track turns to 0.0, next track turns to 1.0 (default position)
+    deck1.playposition.set(0.90);
+    EXPECT_NEAR(0.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(1.0, deck2.filterLow.get(), 0.001);
+
+    // Three quarters through transition (progress = 0.75 at pos = 0.95, progress >= 0.5)
+    // SwapBass: current track stays at 0.0, next track stays at 1.0
+    deck1.playposition.set(0.95);
+    EXPECT_NEAR(0.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(1.0, deck2.filterLow.get(), 0.001);
+
+    // At transition point (pos = 1.0, progress = 1.0)
+    // Both track LOW EQs return to 1.0 (reset)
+    deck1.playposition.set(1.0);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(1.0, deck2.filterLow.get(), 0.001);
+}
+
+TEST_F(AutoDJProcessorTest, Transition_StrategyNoneLeavesWithoutEffect) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    // Verify default strategy is None
+    EXPECT_EQ(AutoDJProcessor::TransitionStrategy::None, pProcessor->getTransitionStrategy());
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Transition with strategy None: EQ knobs are untouched throughout
+    deck1.playposition.set(0.8);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    deck1.playposition.set(0.85);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    deck1.playposition.set(0.90);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    deck1.playposition.set(0.95);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    deck1.playposition.set(1.0);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_EqResetOnDisable) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::SwapBass);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Mid-transition at progress = 0.25 (pos = 0.85): SwapBass sets deck1 = 1.0, deck2 = 0.0
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_DISABLED));
+
+    // Disabling AutoDJ resets EQ controls back to normal (1.0)
+    pProcessor->toggleAutoDJ(false);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_StrategyChangeMidTransition) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::SwapBass);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Mid-transition at progress = 0.25 (pos = 0.85): SwapBass active (deck1 = 1.0, deck2 = 0.0)
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+
+    // Switching strategy to None mid-transition immediately resets EQs
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::None);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // Switching back to SwapBass mid-transition immediately reapplies EQ
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::SwapBass);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+
+    // Switching to FilterIn mid-transition resets EQs to 1.0 and applies filter curve (progress 0.25 -> filter 0.25)
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::FilterIn);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.25, deck2.quickEffectFilter.get(), 0.001);
+
+    // Switch back to SwapBass for the rest of the test
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::SwapBass);
+    EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+
+    // Past midpoint (pos = 0.95, progress = 0.75): deck1 = 0.0, deck2 = 1.0
+    deck1.playposition.set(0.95);
+    EXPECT_NEAR(0.0, deck1.filterLow.get(), 0.001);
+    EXPECT_NEAR(1.0, deck2.filterLow.get(), 0.001);
+
+    // Disabling AutoDJ resets
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_DISABLED));
+    pProcessor->toggleAutoDJ(false);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+}
+
+TEST_F(AutoDJProcessorTest, TransitionBeatsPersistenceAndDefault) {
+    // Default transition beats should be 16
+    EXPECT_EQ(16, pProcessor->getTransitionBeats());
+    EXPECT_EQ(AutoDJProcessor::TransitionUnit::Beats, pProcessor->getTransitionUnit());
+
+    // Changing transition beats writes to config
+    pProcessor->setTransitionBeats(32);
+    EXPECT_EQ(32, pProcessor->getTransitionBeats());
+    EXPECT_EQ(32, config()->getValue(ConfigKey("[Auto DJ]", "TransitionBeats"), 0));
+
+    // Reset the first processor before creating the new one to release its ControlObjects
+    pProcessor.reset();
+
+    // A newly constructed processor with this config restores 32 beats
+    EXPECT_CALL(*pPlayerManager, getDeckBase(0)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(1)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(2)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(3)).Times(1);
+
+    auto pNewProcessor = std::make_unique<MockAutoDJProcessor>(
+            nullptr,
+            config(),
+            pPlayerManager.data(),
+            trackCollectionManager(),
+            m_iAutoDJPlaylistId);
+    EXPECT_EQ(32, pNewProcessor->getTransitionBeats());
+    EXPECT_EQ(AutoDJProcessor::TransitionUnit::Beats, pNewProcessor->getTransitionUnit());
+}
+
+TEST_F(AutoDJProcessorTest, TransitionStrategyPersistenceAndDefault) {
+    // Default transition strategy should be None
+    EXPECT_EQ(AutoDJProcessor::TransitionStrategy::None, pProcessor->getTransitionStrategy());
+
+    // Changing transition strategy writes to config
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::Random);
+    EXPECT_EQ(AutoDJProcessor::TransitionStrategy::Random, pProcessor->getTransitionStrategy());
+    EXPECT_EQ(static_cast<int>(AutoDJProcessor::TransitionStrategy::Random),
+            config()->getValue(ConfigKey("[Auto DJ]", "TransitionStrategy"), 0));
+
+    // Reset the first processor before creating the new one
+    pProcessor.reset();
+
+    EXPECT_CALL(*pPlayerManager, getDeckBase(0)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(1)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(2)).Times(1);
+    EXPECT_CALL(*pPlayerManager, getDeckBase(3)).Times(1);
+
+    auto pNewProcessor = std::make_unique<MockAutoDJProcessor>(
+            nullptr,
+            config(),
+            pPlayerManager.data(),
+            trackCollectionManager(),
+            m_iAutoDJPlaylistId);
+    EXPECT_EQ(AutoDJProcessor::TransitionStrategy::Random, pNewProcessor->getTransitionStrategy());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_StrategyRandomSelectsConcreteMethod) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::Random);
+
+    // Verify selectRandomStrategy() never returns Random and only returns concrete methods
+    bool sawNone = false;
+    bool sawSwapBass = false;
+    bool sawFilterIn = false;
+    bool sawFilterOut = false;
+    for (int i = 0; i < 200; ++i) {
+        AutoDJProcessor::TransitionStrategy strat = pProcessor->selectRandomStrategy();
+        EXPECT_NE(AutoDJProcessor::TransitionStrategy::Random, strat);
+        if (strat == AutoDJProcessor::TransitionStrategy::None) {
+            sawNone = true;
+        } else if (strat == AutoDJProcessor::TransitionStrategy::SwapBass) {
+            sawSwapBass = true;
+        } else if (strat == AutoDJProcessor::TransitionStrategy::FilterIn) {
+            sawFilterIn = true;
+        } else if (strat == AutoDJProcessor::TransitionStrategy::FilterOut) {
+            sawFilterOut = true;
+        }
+    }
+    EXPECT_TRUE(sawNone);
+    EXPECT_TRUE(sawSwapBass);
+    EXPECT_TRUE(sawFilterIn);
+    EXPECT_TRUE(sawFilterOut);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Start transition
+    deck1.playposition.set(0.8);
+    AutoDJProcessor::TransitionStrategy activeStrat = pProcessor->getActiveTransitionStrategy();
+    EXPECT_NE(AutoDJProcessor::TransitionStrategy::Random, activeStrat);
+    EXPECT_TRUE(activeStrat == AutoDJProcessor::TransitionStrategy::None ||
+            activeStrat == AutoDJProcessor::TransitionStrategy::SwapBass ||
+            activeStrat == AutoDJProcessor::TransitionStrategy::FilterIn ||
+            activeStrat == AutoDJProcessor::TransitionStrategy::FilterOut);
+
+    // If SwapBass was picked, deck2 low is 0.0; if FilterIn was picked, deck2 filter is 0.0; if FilterOut/None, both default
+    if (activeStrat == AutoDJProcessor::TransitionStrategy::SwapBass) {
+        EXPECT_NEAR(1.0, deck1.filterLow.get(), 0.001);
+        EXPECT_NEAR(0.0, deck2.filterLow.get(), 0.001);
+    } else if (activeStrat == AutoDJProcessor::TransitionStrategy::FilterIn) {
+        EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+        EXPECT_NEAR(0.0, deck2.quickEffectFilter.get(), 0.001);
+    } else if (activeStrat == AutoDJProcessor::TransitionStrategy::FilterOut) {
+        EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+        EXPECT_NEAR(0.5, deck2.quickEffectFilter.get(), 0.001);
+    } else {
+        EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+        EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+        EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+        EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+    }
+
+    // Complete transition
+    deck1.playposition.set(1.0);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_FilterInCurveAndReset) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::FilterIn);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Transition start (playpos 0.80 -> progress 0.0)
+    // Next track filter is set to 0.0, outgoing track stays at 0.5.
+    // LOW EQs remain untouched at 1.0.
+    deck1.playposition.set(0.8);
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.0, deck2.quickEffectFilter.get(), 0.001);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // 25% transition (playpos 0.85 -> progress 0.25)
+    // Next track filter ramps to 0.25
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.25, deck2.quickEffectFilter.get(), 0.001);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // 50% transition (playpos 0.90 -> progress 0.50)
+    // Next track filter reaches 0.5 (neutral)
+    deck1.playposition.set(0.90);
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.50, deck2.quickEffectFilter.get(), 0.001);
+
+    // 75% transition (playpos 0.95 -> progress 0.75)
+    // Next track filter stays at 0.5 (neutral)
+    deck1.playposition.set(0.95);
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.50, deck2.quickEffectFilter.get(), 0.001);
+
+    // 100% transition (playpos 1.0)
+    // Both track filters reset to 0.5
+    deck1.playposition.set(1.0);
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_FilterInResetOnDisable) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::FilterIn);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Start transition and move to progress 0.25 (filter = 0.25)
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(0.25, deck2.quickEffectFilter.get(), 0.001);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_DISABLED));
+
+    // Disabling AutoDJ resets filter controls back to default (0.5)
+    pProcessor->toggleAutoDJ(false);
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_FilterOutCurveAndReset) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::FilterOut);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Transition start (playpos 0.80 -> progress 0.0)
+    // Outgoing track filter starts at 0.5, next track stays at 0.5.
+    // LOW EQs remain untouched at 1.0.
+    deck1.playposition.set(0.8);
+    EXPECT_NEAR(0.5, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.5, deck2.quickEffectFilter.get(), 0.001);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // 25% transition (playpos 0.85 -> progress 0.25)
+    // Outgoing track filter turns from 0.5 toward 1.0 -> 0.75
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(0.75, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.50, deck2.quickEffectFilter.get(), 0.001);
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+
+    // 50% transition (playpos 0.90 -> progress 0.50)
+    // Outgoing track filter reaches 1.0
+    deck1.playposition.set(0.90);
+    EXPECT_NEAR(1.00, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.50, deck2.quickEffectFilter.get(), 0.001);
+
+    // 75% transition (playpos 0.95 -> progress 0.75)
+    // Outgoing track filter stays at 1.0
+    deck1.playposition.set(0.95);
+    EXPECT_NEAR(1.00, deck1.quickEffectFilter.get(), 0.001);
+    EXPECT_NEAR(0.50, deck2.quickEffectFilter.get(), 0.001);
+
+    // 100% transition (playpos 1.0)
+    // Both track filters reset to 0.5
+    deck1.playposition.set(1.0);
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(1.0, deck1.filterLow.get());
+    EXPECT_DOUBLE_EQ(1.0, deck2.filterLow.get());
+}
+
+TEST_F(AutoDJProcessorTest, Transition_FilterOutResetOnDisable) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    pProcessor->setTransitionTime(20);
+    pProcessor->setTransitionStrategy(AutoDJProcessor::TransitionStrategy::FilterOut);
+
+    TrackId testId = addTrackToCollection(kTrackLocationTest);
+    ASSERT_TRUE(testId.isValid());
+
+    mixer.crossfader.set(-1.0);
+
+    TrackPointer pTrack1 = newTestTrack();
+    pTrack1->setDuration(100);
+    deck1.playposition.set(0.0);
+    deck1.slotLoadTrack(pTrack1,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            true);
+    deck1.fakeTrackLoadedEvent(pTrack1);
+
+    TrackPointer pTrack2 = newTestTrack();
+    pTrack2->setDuration(100);
+
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(testId);
+
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+
+    AutoDJProcessor::AutoDJError err = pProcessor->toggleAutoDJ(true);
+    EXPECT_EQ(AutoDJProcessor::ADJ_OK, err);
+
+    deck2.slotLoadTrack(pTrack2,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck2.fakeTrackLoadedEvent(pTrack2);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+
+    // Start transition and move to progress 0.25 (filter = 0.75)
+    deck1.playposition.set(0.85);
+    EXPECT_NEAR(0.75, deck1.quickEffectFilter.get(), 0.001);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_DISABLED));
+
+    // Disabling AutoDJ resets filter controls back to default (0.5)
+    pProcessor->toggleAutoDJ(false);
+    EXPECT_DOUBLE_EQ(0.5, deck1.quickEffectFilter.get());
+    EXPECT_DOUBLE_EQ(0.5, deck2.quickEffectFilter.get());
 }

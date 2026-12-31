@@ -8,13 +8,22 @@
 #include "util/logger.h"
 #include "util/math.h"
 
+#include <QRandomGenerator>
+
 namespace {
 const mixxx::Logger kLogger("AutoDJ");
 const QString kPreferenceGroup = QStringLiteral("[Auto DJ]");
 const QString kControlGroup = QStringLiteral("[AutoDJ]");
 const char* kTransitionPreferenceName = "Transition";
 const char* kTransitionModePreferenceName = "TransitionMode";
+const char* kTransitionStrategyPreferenceName = "TransitionStrategy";
+const char* kTransitionUnitPreferenceName = "TransitionUnit";
+const char* kTransitionBeatsPreferenceName = "TransitionBeats";
+const char* kSyncBpmPreferenceName = "SyncBpm";
+const char* kSyncBpmMaxDiffPreferenceName = "SyncBpmMaxDiff";
 constexpr double kTransitionPreferenceDefault = 10.0;
+constexpr int kTransitionBeatsDefault = 16;
+constexpr double kSyncBpmMaxDiffDefault = 15.0;
 constexpr double kKeepPosition = -1.0;
 
 // A track needs to be longer than two callbacks to not stop AutoDJ
@@ -73,6 +82,16 @@ DeckAttributes::DeckAttributes(int index,
           m_trackSamples(group, "track_samples"),
           m_sampleRate(group, "track_samplerate"),
           m_rateRatio(group, "rate_ratio"),
+          m_bpm(group, QStringLiteral("bpm"), this, ControlFlag::AllowMissingOrInvalid),
+          m_fileBpm(group, QStringLiteral("file_bpm"), this, ControlFlag::AllowMissingOrInvalid),
+          m_beatSyncPhase(group, QStringLiteral("beatsync_phase"), this, ControlFlag::AllowMissingOrInvalid),
+          m_syncEnabled(group, QStringLiteral("sync_enabled"), this, ControlFlag::AllowMissingOrInvalid),
+          m_quantize(group, QStringLiteral("quantize"), this, ControlFlag::AllowMissingOrInvalid),
+          m_keylock(group, QStringLiteral("keylock"), this, ControlFlag::AllowMissingOrInvalid),
+          m_filterLow(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1"), this, ControlFlag::AllowMissingOrInvalid),
+          m_filterLowSetDefault(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1_set_default"), this, ControlFlag::AllowMissingOrInvalid),
+          m_quickEffectFilter(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1"), this, ControlFlag::AllowMissingOrInvalid),
+          m_quickEffectFilterSetDefault(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1_set_default"), this, ControlFlag::AllowMissingOrInvalid),
           m_pPlayer(pPlayer) {
     connect(m_pPlayer, &BaseTrackPlayer::newTrackLoaded,
             this, &DeckAttributes::slotTrackLoaded);
@@ -144,6 +163,109 @@ TrackPointer DeckAttributes::getLoadedTrack() const {
     return m_pPlayer != nullptr ? m_pPlayer->getLoadedTrack() : TrackPointer();
 }
 
+double DeckAttributes::bpm() const {
+    double value = m_bpm.get();
+    if (value <= 0.0) {
+        value = m_fileBpm.get();
+    }
+    if (value <= 0.0) {
+        TrackPointer pTrack = getLoadedTrack();
+        if (pTrack) {
+            value = pTrack->getBpm();
+        }
+    }
+    return value;
+}
+
+void DeckAttributes::setBpm(double bpm) {
+    if (m_bpm.valid() && bpm > 0.0) {
+        m_bpm.set(bpm);
+    }
+}
+
+double DeckAttributes::fileBpm() const {
+    double value = m_fileBpm.get();
+    if (value <= 0.0) {
+        TrackPointer pTrack = getLoadedTrack();
+        if (pTrack) {
+            value = pTrack->getBpm();
+        }
+    }
+    return value;
+}
+
+void DeckAttributes::triggerBeatSyncPhase() {
+    if (m_beatSyncPhase.valid()) {
+        m_beatSyncPhase.set(1.0);
+    }
+}
+
+void DeckAttributes::setSyncEnabled(bool enabled) {
+    if (m_syncEnabled.valid()) {
+        m_syncEnabled.set(enabled ? 1.0 : 0.0);
+    }
+}
+
+bool DeckAttributes::isSyncEnabled() const {
+    return m_syncEnabled.valid() && m_syncEnabled.toBool();
+}
+
+void DeckAttributes::setQuantize(bool enabled) {
+    if (m_quantize.valid()) {
+        m_quantize.set(enabled ? 1.0 : 0.0);
+    }
+}
+
+void DeckAttributes::setKeylock(bool enabled) {
+    if (m_keylock.valid()) {
+        m_keylock.set(enabled ? 1.0 : 0.0);
+    }
+}
+
+double DeckAttributes::filterLow() const {
+    if (m_filterLow.valid()) {
+        return m_filterLow.get();
+    }
+    return 1.0;
+}
+
+void DeckAttributes::setFilterLow(double value) {
+    if (m_filterLow.valid()) {
+        m_filterLow.set(value);
+    }
+}
+
+void DeckAttributes::resetFilterLow() {
+    if (m_filterLowSetDefault.valid()) {
+        m_filterLowSetDefault.set(1.0);
+    }
+    if (m_filterLow.valid()) {
+        m_filterLow.set(1.0);
+    }
+}
+
+double DeckAttributes::quickEffectFilter() const {
+    if (m_quickEffectFilter.valid()) {
+        return m_quickEffectFilter.get();
+    }
+    return 0.5;
+}
+
+void DeckAttributes::setQuickEffectFilter(double value) {
+    if (m_quickEffectFilter.valid()) {
+        m_quickEffectFilter.set(value);
+    }
+}
+
+void DeckAttributes::resetQuickEffectFilter() {
+    if (m_quickEffectFilterSetDefault.valid()) {
+        m_quickEffectFilterSetDefault.set(1.0);
+    }
+    if (m_quickEffectFilter.valid()) {
+        m_quickEffectFilter.set(0.5);
+    }
+}
+
 AutoDJProcessor::AutoDJProcessor(
         QObject* pParent,
         UserSettingsPointer pConfig,
@@ -156,6 +278,18 @@ AutoDJProcessor::AutoDJProcessor(
           m_eState(ADJ_DISABLED),
           m_transitionProgress(0.0),
           m_transitionTime(kTransitionPreferenceDefault),
+          m_transitionBeats(kTransitionBeatsDefault),
+          m_transitionUnit(TransitionUnit::Beats),
+          m_bSyncBpm(false),
+          m_syncBpmMaxDiff(kSyncBpmMaxDiffDefault),
+          m_syncBpmControl(ConfigKey(kControlGroup, QStringLiteral("sync_bpm"))),
+          m_syncActive(false),
+          m_syncTargetBpm(0.0),
+          m_syncRampStartBpm(0.0),
+          m_syncRampStartPos(0.0),
+          m_syncRampEndPos(0.0),
+          m_bInBpmRamp(false),
+          m_eqTransitionActive(false),
           m_pPlayerManager(pPlayerManager),
           m_coCrossfader(QStringLiteral("[Master]"), QStringLiteral("crossfader")),
           m_coCrossfaderReverse(QStringLiteral("[Mixer Profile]"), QStringLiteral("xFaderReverse")),
@@ -195,9 +329,41 @@ AutoDJProcessor::AutoDJProcessor(
         m_transitionTime = str_autoDjTransition.toDouble();
     }
 
+    m_transitionBeats = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kTransitionBeatsPreferenceName),
+            kTransitionBeatsDefault);
+    m_transitionUnit = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kTransitionUnitPreferenceName),
+            TransitionUnit::Beats);
+
     m_transitionMode = m_pConfig->getValue(
             ConfigKey(kPreferenceGroup, kTransitionModePreferenceName),
             TransitionMode::FullIntroOutro);
+
+    int strategyInt = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kTransitionStrategyPreferenceName),
+            static_cast<int>(TransitionStrategy::None));
+    if (strategyInt < static_cast<int>(TransitionStrategy::None) ||
+            strategyInt > static_cast<int>(TransitionStrategy::Random)) {
+        strategyInt = static_cast<int>(TransitionStrategy::None);
+    }
+    m_transitionStrategy = static_cast<TransitionStrategy>(strategyInt);
+    m_activeTransitionStrategy = (m_transitionStrategy == TransitionStrategy::Random)
+            ? TransitionStrategy::None
+            : m_transitionStrategy;
+
+    m_bSyncBpm = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kSyncBpmPreferenceName),
+            false);
+    m_syncBpmMaxDiff = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kSyncBpmMaxDiffPreferenceName),
+            kSyncBpmMaxDiffDefault);
+    m_syncBpmControl.setButtonMode(mixxx::control::ButtonMode::Toggle);
+    m_syncBpmControl.set(m_bSyncBpm ? 1.0 : 0.0);
+    connect(&m_syncBpmControl,
+            &ControlPushButton::valueChanged,
+            this,
+            &AutoDJProcessor::controlSyncBpm);
 }
 
 void AutoDJProcessor::slotNumberOfDecksChanged(int decks) {
@@ -301,6 +467,13 @@ void AutoDJProcessor::fadeNow() {
     // Do not seek to a calculated start point; start the to deck from wherever
     // it is if the user has seeked since loading the track.
     pToDeck->startPos = toDeckCurrentSecond;
+
+    if (m_bSyncBpm && m_syncActive) {
+        m_bInBpmRamp = true;
+        pFromDeck->setBpm(m_syncTargetBpm);
+        pToDeck->setBpm(m_syncTargetBpm);
+        m_bInBpmRamp = false;
+    }
 
     // If the user presses "Fade now", assume they want to fade *now*, not later.
     // So if the spinbox time is negative, do not insert silence.
@@ -619,6 +792,8 @@ AutoDJProcessor::AutoDJError AutoDJProcessor::toggleAutoDJ(bool enable) {
         }
         emitAutoDJStateChanged(m_eState);
     } else { // Disable Auto DJ
+        resetBpmSync();
+        resetEqControls();
         m_enabledAutoDJ.setAndConfirm(0.0);
         qDebug() << "Auto DJ disabled";
         m_eState = ADJ_DISABLED;
@@ -819,6 +994,8 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
                                 << "-> IDLE";
             }
             m_eState = ADJ_IDLE;
+            resetBpmSync();
+            resetEqControls();
             // Invalidate threshold calculated for the old otherDeck
             // This avoids starting a fade back before the new track is
             // loaded into the otherDeck
@@ -868,6 +1045,12 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
         }
     }
 
+    if (m_eState == ADJ_IDLE &&
+            (m_bSyncBpm || m_transitionMode == TransitionMode::BeatmatchIntroOutroEnd) &&
+            m_syncActive && thisDeck->isFromDeck) {
+        applyBpmRamp(thisDeck, thisPlayPosition);
+    }
+
     // If we are past this deck's posThreshold then:
     // - transition into fading mode, play the other deck and fade to it.
     // - check if fading is done and stop the deck
@@ -888,6 +1071,17 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
                                     << "playing" << thisDeckPlaying;
                 }
                 m_transitionProgress = 0.0;
+                if (m_transitionStrategy == TransitionStrategy::Random) {
+                    m_activeTransitionStrategy = selectRandomStrategy();
+                } else {
+                    m_activeTransitionStrategy = m_transitionStrategy;
+                }
+                if (m_activeTransitionStrategy != TransitionStrategy::None) {
+                    m_eqTransitionActive = true;
+                    applyEqTransition(thisDeck, otherDeck, 0.0);
+                } else {
+                    m_eqTransitionActive = false;
+                }
                 emitAutoDJStateChanged(m_eState);
 
                 const double toDeckFadeDistance =
@@ -905,6 +1099,16 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
                 }
 
                 if (!otherDeckPlaying) {
+                    if ((m_bSyncBpm || m_transitionMode == TransitionMode::BeatmatchIntroOutroEnd) && m_syncActive) {
+                        m_bInBpmRamp = true;
+                        thisDeck->setBpm(m_syncTargetBpm);
+                        otherDeck->setBpm(m_syncTargetBpm);
+                        m_bInBpmRamp = false;
+                        otherDeck->setQuantize(true);
+                        otherDeck->triggerBeatSyncPhase();
+                        thisDeck->setSyncEnabled(true);
+                        otherDeck->setSyncEnabled(true);
+                    }
                     otherDeck->play();
                 }
 
@@ -941,7 +1145,12 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
             // the next playerPositionChanged call otherDeck (see the
             // P1/P2FADING case above).
             thisDeck->stop();
+            if (m_bSyncBpm) {
+                thisDeck->setSyncEnabled(false);
+            }
+            m_syncActive = false;
             m_transitionProgress = 1.0;
+            resetEqControls();
             // Note: If the user has stopped the toDeck during the transition.
             // this deck just stops as well. In this case a stopped AutoDJ is accepted
             // because the use did it intentionally
@@ -965,6 +1174,11 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
                 setCrossfader(currentCrossfader + adjustment);
             }
             m_transitionProgress = transitionProgress;
+            if (transitionProgress >= 1.0) {
+                resetEqControls();
+            } else {
+                applyEqTransition(thisDeck, otherDeck, transitionProgress);
+            }
             // if we are at 1.0 here, we need an additional callback until the last
             // step is processed and we can stop the deck.
         }
@@ -1592,6 +1806,68 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
                 getLastSoundSecond(pFromDeck),
                 toDeckStartSecond);
     } break;
+    case TransitionMode::BeatmatchIntroOutroEnd: {
+        double effectiveBpm = 120.0;
+        double fromBpm = pFromDeck->fileBpm();
+        if (fromBpm <= 0.0) {
+            fromBpm = pFromDeck->bpm();
+        }
+        double toBpm = pToDeck->fileBpm();
+        if (toBpm <= 0.0) {
+            toBpm = pToDeck->bpm();
+        }
+        if (fromBpm > 0.0 && toBpm > 0.0 && std::abs(fromBpm - toBpm) <= m_syncBpmMaxDiff) {
+            effectiveBpm = (fromBpm + toBpm) / 2.0;
+        } else if (fromBpm > 0.0) {
+            effectiveBpm = fromBpm;
+        } else if (toBpm > 0.0) {
+            effectiveBpm = toBpm;
+        }
+
+        double transitionLength = 0.0;
+        if (m_transitionUnit == TransitionUnit::Beats) {
+            transitionLength = (m_transitionBeats * 60.0) / effectiveBpm;
+        } else {
+            transitionLength = std::abs(m_transitionTime);
+        }
+        if (transitionLength <= 0.0) {
+            transitionLength = 1.0;
+        }
+
+        double fromTransitionPoint = fromDeckEndPosition;
+        if (pFromDeck->outroEndPosition().isValid() &&
+                pFromDeck->outroEndPosition() > mixxx::audio::FramePos(0.0) &&
+                pFromDeck->outroEndPosition() <= pFromDeck->trackEndPosition()) {
+            fromTransitionPoint = framePositionToSeconds(pFromDeck->outroEndPosition(), pFromDeck);
+        }
+
+        double toTransitionPoint = transitionLength;
+        if (pToDeck->introEndPosition().isValid() &&
+                pToDeck->introEndPosition() > mixxx::audio::FramePos(0.0) &&
+                pToDeck->introEndPosition() <= pToDeck->trackEndPosition()) {
+            toTransitionPoint = framePositionToSeconds(pToDeck->introEndPosition(), pToDeck);
+        }
+
+        transitionLength = math_min(transitionLength, fromTransitionPoint);
+        transitionLength = math_min(transitionLength, toTransitionPoint);
+        transitionLength = math_max(1.0, transitionLength);
+
+        double fromFadeBegin = math_max(0.0, fromTransitionPoint - transitionLength);
+        double toStartPos = math_max(0.0, toTransitionPoint - transitionLength);
+
+        pFromDeck->fadeBeginPos = fromFadeBegin;
+        pFromDeck->fadeEndPos = fromTransitionPoint;
+        pToDeck->startPos = toStartPos;
+
+        double toDeckOutroEnd = toDeckEndPosition;
+        if (pToDeck->outroEndPosition().isValid() &&
+                pToDeck->outroEndPosition() > mixxx::audio::FramePos(0.0) &&
+                pToDeck->outroEndPosition() <= pToDeck->trackEndPosition()) {
+            toDeckOutroEnd = framePositionToSeconds(pToDeck->outroEndPosition(), pToDeck);
+        }
+        pToDeck->fadeEndPos = toDeckOutroEnd;
+        pToDeck->fadeBeginPos = math_max(0.0, toDeckOutroEnd - transitionLength);
+    } break;
     case TransitionMode::FixedFullTrack:
     default: {
         double startPoint;
@@ -1628,6 +1904,11 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
                         << pFromDeck->fadeBeginPos << pFromDeck->fadeEndPos
                         << pToDeck->startPos;
     }
+
+    if (m_eState == ADJ_IDLE &&
+            (m_bSyncBpm || m_transitionMode == TransitionMode::BeatmatchIntroOutroEnd)) {
+        updateBpmSync(pFromDeck, pToDeck);
+    }
 }
 
 void AutoDJProcessor::useFixedFadeTime(
@@ -1636,13 +1917,25 @@ void AutoDJProcessor::useFixedFadeTime(
         double fromDeckSecond,
         double fadeEndSecond,
         double toDeckStartSecond) {
-    if (m_transitionTime > 0.0) {
+    double transitionTimeSetting = m_transitionTime;
+    if (m_transitionUnit == TransitionUnit::Beats) {
+        double bpm = pFromDeck ? pFromDeck->fileBpm() : 0.0;
+        if (bpm <= 0.0 && pFromDeck) {
+            bpm = pFromDeck->bpm();
+        }
+        if (bpm <= 0.0) {
+            bpm = 120.0;
+        }
+        transitionTimeSetting = (m_transitionBeats * 60.0) / bpm;
+    }
+
+    if (transitionTimeSetting > 0.0) {
         // Guard against the next track being too short. This transition must finish
         // before the next transition starts.
         double toDeckOutroStart = pToDeck->fadeBeginPos;
         if (pToDeck->fadeBeginPos >= pToDeck->fadeEndPos) {
             // no outro defined, the toDeck will also use the transition time
-            toDeckOutroStart -= m_transitionTime;
+            toDeckOutroStart -= transitionTimeSetting;
         }
         if (toDeckOutroStart <= toDeckStartSecond + kMinimumTrackDurationSec) {
             // we have already passed the outro start
@@ -1662,7 +1955,7 @@ void AutoDJProcessor::useFixedFadeTime(
             toDeckOutroStart = (end - toDeckStartSecond) / 2 + toDeckStartSecond;
         }
         double transitionTime = math_min(toDeckOutroStart - toDeckStartSecond,
-                m_transitionTime);
+                transitionTimeSetting);
         VERIFY_OR_DEBUG_ASSERT(transitionTime >= kMinimumTrackDurationSec / 2) {
             transitionTime = kMinimumTrackDurationSec / 2;
         }
@@ -1674,7 +1967,7 @@ void AutoDJProcessor::useFixedFadeTime(
     } else {
         pFromDeck->fadeBeginPos = fadeEndSecond;
         pFromDeck->fadeEndPos = fadeEndSecond;
-        pToDeck->startPos = toDeckStartSecond + m_transitionTime;
+        pToDeck->startPos = toDeckStartSecond + transitionTimeSetting;
     }
 }
 
@@ -1784,6 +2077,9 @@ void AutoDJProcessor::playerEmpty(DeckAttributes* pDeck) {
 }
 
 void AutoDJProcessor::playerRateChanged(DeckAttributes* pAttributes) {
+    if (m_bInBpmRamp) {
+        return;
+    }
     if (kLogger.debugEnabled()) {
         kLogger.debug() << "playerRateChanged" << pAttributes->group;
     }
@@ -1828,6 +2124,25 @@ void AutoDJProcessor::playlistFirstTrackChanged() {
     }
 }
 
+void AutoDJProcessor::recalculateTransitions() {
+    if (m_eState != ADJ_IDLE) {
+        return;
+    }
+    DeckAttributes* pLeftDeck = getLeftDeck();
+    DeckAttributes* pRightDeck = getRightDeck();
+    if (!pLeftDeck || !pRightDeck) {
+        toggleAutoDJ(false);
+        emit autoDJError(ADJ_NOT_TWO_DECKS);
+        return;
+    }
+    if (pLeftDeck->isPlaying()) {
+        calculateTransition(pLeftDeck, pRightDeck, false);
+    }
+    if (pRightDeck->isPlaying()) {
+        calculateTransition(pRightDeck, pLeftDeck, false);
+    }
+}
+
 void AutoDJProcessor::setTransitionTime(int time) {
     if (kLogger.debugEnabled()) {
         kLogger.debug() << "setTransitionTime" << time;
@@ -1837,34 +2152,58 @@ void AutoDJProcessor::setTransitionTime(int time) {
     m_pConfig->setValue(ConfigKey(kPreferenceGroup, kTransitionPreferenceName),
             time);
     m_transitionTime = time;
+    m_transitionUnit = TransitionUnit::Seconds;
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kTransitionUnitPreferenceName),
+            static_cast<int>(m_transitionUnit));
+    emit transitionTimeChanged(time);
+    emit transitionUnitChanged(m_transitionUnit);
 
-    // Then re-calculate fade thresholds for the decks.
-    if (m_eState == ADJ_IDLE) {
-        DeckAttributes* pLeftDeck = getLeftDeck();
-        DeckAttributes* pRightDeck = getRightDeck();
-        if (!pLeftDeck || !pRightDeck) {
-            // User has changed the orientation, disable Auto DJ
-            toggleAutoDJ(false);
-            emit autoDJError(ADJ_NOT_TWO_DECKS);
-            return;
-        }
-        if (pLeftDeck->isPlaying()) {
-            calculateTransition(pLeftDeck, pRightDeck, false);
-        }
-        if (pRightDeck->isPlaying()) {
-            calculateTransition(pRightDeck, pLeftDeck, false);
-        }
+    recalculateTransitions();
+}
+
+void AutoDJProcessor::setTransitionBeats(int beats) {
+    if (kLogger.debugEnabled()) {
+        kLogger.debug() << "setTransitionBeats" << beats;
     }
+
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kTransitionBeatsPreferenceName),
+            beats);
+    m_transitionBeats = beats;
+    m_transitionUnit = TransitionUnit::Beats;
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kTransitionUnitPreferenceName),
+            static_cast<int>(m_transitionUnit));
+    emit transitionBeatsChanged(beats);
+    emit transitionUnitChanged(m_transitionUnit);
+
+    recalculateTransitions();
+}
+
+void AutoDJProcessor::setTransitionUnit(TransitionUnit unit) {
+    if (kLogger.debugEnabled()) {
+        kLogger.debug() << "setTransitionUnit" << static_cast<int>(unit);
+    }
+
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kTransitionUnitPreferenceName),
+            static_cast<int>(unit));
+    m_transitionUnit = unit;
+    emit transitionUnitChanged(m_transitionUnit);
+
+    recalculateTransitions();
 }
 
 void AutoDJProcessor::setTransitionMode(TransitionMode newMode) {
     m_pConfig->set(ConfigKey(kPreferenceGroup, kTransitionModePreferenceName),
             ConfigValue(static_cast<int>(newMode)));
     m_transitionMode = newMode;
+    emit transitionModeChanged(m_transitionMode);
 
     if (m_eState != ADJ_IDLE) {
         // We don't want to recalculate a running transition
         return;
+    }
+
+    if (m_transitionMode != TransitionMode::BeatmatchIntroOutroEnd && !m_bSyncBpm) {
+        resetBpmSync();
     }
 
     // Then re-calculate fade thresholds for the decks.
@@ -1895,6 +2234,247 @@ void AutoDJProcessor::setTransitionMode(TransitionMode newMode) {
     } else {
         // user has manually started the other deck or stopped both.
         // don't know what to do.
+    }
+}
+
+void AutoDJProcessor::setTransitionStrategy(TransitionStrategy strategy) {
+    if (m_transitionStrategy == strategy) {
+        return;
+    }
+    m_transitionStrategy = strategy;
+    m_pConfig->setValue(
+            ConfigKey(kPreferenceGroup, kTransitionStrategyPreferenceName),
+            static_cast<int>(m_transitionStrategy));
+    if (m_eState == ADJ_LEFT_FADING || m_eState == ADJ_RIGHT_FADING) {
+        if (m_transitionStrategy == TransitionStrategy::Random) {
+            m_activeTransitionStrategy = selectRandomStrategy();
+        } else {
+            m_activeTransitionStrategy = m_transitionStrategy;
+        }
+        if (m_activeTransitionStrategy == TransitionStrategy::None) {
+            resetEqControls();
+        } else {
+            DeckAttributes* pFromDeck = (m_eState == ADJ_LEFT_FADING) ? getLeftDeck() : getRightDeck();
+            DeckAttributes* pToDeck = (m_eState == ADJ_LEFT_FADING) ? getRightDeck() : getLeftDeck();
+            if (pFromDeck && pToDeck) {
+                pFromDeck->resetFilterLow();
+                pToDeck->resetFilterLow();
+                pFromDeck->resetQuickEffectFilter();
+                pToDeck->resetQuickEffectFilter();
+                m_eqTransitionActive = true;
+                applyEqTransition(pFromDeck, pToDeck, m_transitionProgress);
+            }
+        }
+    } else {
+        m_activeTransitionStrategy = (m_transitionStrategy == TransitionStrategy::Random)
+                ? TransitionStrategy::None
+                : m_transitionStrategy;
+        if (m_transitionStrategy == TransitionStrategy::None) {
+            resetEqControls();
+        }
+    }
+    emit transitionStrategyChanged(m_transitionStrategy);
+}
+
+void AutoDJProcessor::setSyncBpm(bool enable) {
+    if (m_bSyncBpm == enable) {
+        return;
+    }
+    m_bSyncBpm = enable;
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kSyncBpmPreferenceName), m_bSyncBpm);
+    m_syncBpmControl.set(m_bSyncBpm ? 1.0 : 0.0);
+    emit syncBpmChanged(m_bSyncBpm);
+
+    if (m_bSyncBpm) {
+        if (m_eState == ADJ_IDLE) {
+            DeckAttributes* pLeftDeck = getLeftDeck();
+            DeckAttributes* pRightDeck = getRightDeck();
+            if (pLeftDeck && pRightDeck) {
+                DeckAttributes* fromDeck = pLeftDeck->isFromDeck ? pLeftDeck : pRightDeck;
+                DeckAttributes* toDeck = getOtherDeck(fromDeck);
+                if (fromDeck && toDeck) {
+                    updateBpmSync(fromDeck, toDeck);
+                }
+            }
+        }
+    } else {
+        resetBpmSync();
+    }
+}
+
+void AutoDJProcessor::setSyncBpmMaxDiff(double maxDiff) {
+    m_syncBpmMaxDiff = maxDiff;
+    m_pConfig->setValue(ConfigKey(kPreferenceGroup, kSyncBpmMaxDiffPreferenceName), m_syncBpmMaxDiff);
+}
+
+void AutoDJProcessor::controlSyncBpm(double value) {
+    setSyncBpm(value > 0.0);
+}
+
+void AutoDJProcessor::updateBpmSync(DeckAttributes* pFromDeck, DeckAttributes* pToDeck) {
+    if (!pFromDeck || !pToDeck ||
+            (!m_bSyncBpm && m_transitionMode != TransitionMode::BeatmatchIntroOutroEnd)) {
+        resetBpmSync();
+        return;
+    }
+
+    double fromBpm = pFromDeck->fileBpm();
+    if (fromBpm <= 0.0) {
+        fromBpm = pFromDeck->bpm();
+    }
+    double toBpm = pToDeck->fileBpm();
+    if (toBpm <= 0.0) {
+        toBpm = pToDeck->bpm();
+    }
+
+    if (fromBpm <= 0.0 || toBpm <= 0.0) {
+        if (kLogger.debugEnabled()) {
+            kLogger.debug() << "BPM sync not possible: invalid BPM for decks"
+                            << pFromDeck->group << fromBpm
+                            << pToDeck->group << toBpm;
+        }
+        resetBpmSync();
+        return;
+    }
+
+    double bpmDiff = std::abs(fromBpm - toBpm);
+    if (bpmDiff > m_syncBpmMaxDiff) {
+        if (kLogger.debugEnabled()) {
+            kLogger.debug() << "BPM sync skipped: difference too large"
+                            << bpmDiff << ">" << m_syncBpmMaxDiff;
+        }
+        resetBpmSync();
+        return;
+    }
+
+    m_syncTargetBpm = (fromBpm + toBpm) / 2.0;
+    m_syncRampStartBpm = fromBpm;
+
+    if (m_transitionMode == TransitionMode::BeatmatchIntroOutroEnd) {
+        // In Beatmatch mode, transition point is outroEnd (or track end).
+        // Transition starts transitionLength before transition point (fadeBeginPos).
+        // The BPM ramps smoothly throughout the track from start (0.0)
+        // up to the transition start (fadeBeginPos), so it increases/decreases
+        // in equal steps based on remaining time to transition point.
+        m_syncRampStartPos = 0.0;
+        m_syncRampEndPos = pFromDeck->fadeBeginPos;
+    } else {
+        m_syncRampEndPos = pFromDeck->fadeBeginPos;
+        // Ramp over up to 25 seconds leading up to fadeBeginPos
+        double fromDeckDuration = getEndSecond(pFromDeck);
+        double rampLength = (fromDeckDuration > 0.0) ? (25.0 / fromDeckDuration) : 0.25;
+        double desiredRampStartPos = math_max(0.0, m_syncRampEndPos - rampLength);
+        m_syncRampStartPos = math_max(pFromDeck->playPosition(), desiredRampStartPos);
+    }
+    m_syncActive = true;
+
+    pFromDeck->setKeylock(true);
+    pToDeck->setKeylock(true);
+
+    pToDeck->setBpm(m_syncTargetBpm);
+
+    applyBpmRamp(pFromDeck, pFromDeck->playPosition());
+
+    if (kLogger.debugEnabled()) {
+        kLogger.debug() << "BPM sync active: fromBpm" << fromBpm
+                        << "toBpm" << toBpm
+                        << "targetBpm" << m_syncTargetBpm
+                        << "rampStart" << m_syncRampStartPos
+                        << "rampEnd" << m_syncRampEndPos;
+    }
+}
+
+void AutoDJProcessor::resetBpmSync() {
+    m_syncActive = false;
+    for (const auto& pDeck : m_decks) {
+        if (pDeck) {
+            pDeck->setSyncEnabled(false);
+        }
+    }
+}
+
+void AutoDJProcessor::applyBpmRamp(DeckAttributes* pDeck, double position) {
+    if (!m_syncActive || !pDeck || !pDeck->isFromDeck) {
+        return;
+    }
+    if (m_syncRampEndPos <= m_syncRampStartPos) {
+        m_bInBpmRamp = true;
+        pDeck->setBpm(m_syncTargetBpm);
+        m_bInBpmRamp = false;
+        return;
+    }
+
+    double currentBpm;
+    if (position <= m_syncRampStartPos) {
+        currentBpm = m_syncRampStartBpm;
+    } else if (position >= m_syncRampEndPos) {
+        currentBpm = m_syncTargetBpm;
+    } else {
+        double progress = (position - m_syncRampStartPos) /
+                (m_syncRampEndPos - m_syncRampStartPos);
+        currentBpm = m_syncRampStartBpm + progress * (m_syncTargetBpm - m_syncRampStartBpm);
+    }
+
+    m_bInBpmRamp = true;
+    pDeck->setBpm(currentBpm);
+    m_bInBpmRamp = false;
+}
+
+AutoDJProcessor::TransitionStrategy AutoDJProcessor::selectRandomStrategy() const {
+    static const std::array<TransitionStrategy, 4> kRandomizeList = {
+            TransitionStrategy::None,
+            TransitionStrategy::SwapBass,
+            TransitionStrategy::FilterIn,
+            TransitionStrategy::FilterOut,
+    };
+    int index = QRandomGenerator::global()->bounded(
+            static_cast<int>(kRandomizeList.size()));
+    return kRandomizeList[index];
+}
+
+void AutoDJProcessor::applyEqTransition(
+        DeckAttributes* pFromDeck,
+        DeckAttributes* pToDeck,
+        double progress) {
+    if (!pFromDeck || !pToDeck) {
+        return;
+    }
+    if (m_activeTransitionStrategy == TransitionStrategy::None) {
+        return;
+    }
+    progress = math_clamp(progress, 0.0, 1.0);
+    if (m_activeTransitionStrategy == TransitionStrategy::SwapBass) {
+        double fromVal = 1.0;
+        double toVal = 1.0;
+        if (progress < 0.5) {
+            fromVal = 1.0;
+            toVal = 0.0;
+        } else {
+            fromVal = 0.0;
+            toVal = 1.0;
+        }
+        pFromDeck->setFilterLow(fromVal);
+        pToDeck->setFilterLow(toVal);
+    } else if (m_activeTransitionStrategy == TransitionStrategy::FilterIn) {
+        double toVal = math_min(progress, 0.5);
+        pToDeck->setQuickEffectFilter(toVal);
+        pFromDeck->setQuickEffectFilter(0.5);
+    } else if (m_activeTransitionStrategy == TransitionStrategy::FilterOut) {
+        double fromVal = math_min(0.5 + progress, 1.0);
+        pFromDeck->setQuickEffectFilter(fromVal);
+        pToDeck->setQuickEffectFilter(0.5);
+    }
+}
+
+void AutoDJProcessor::resetEqControls() {
+    if (m_eqTransitionActive) {
+        for (const auto& pDeck : m_decks) {
+            if (pDeck) {
+                pDeck->resetFilterLow();
+                pDeck->resetQuickEffectFilter();
+            }
+        }
+        m_eqTransitionActive = false;
     }
 }
 

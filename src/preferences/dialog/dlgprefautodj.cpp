@@ -32,6 +32,7 @@ DlgPrefAutoDJ::DlgPrefAutoDJ(QWidget* pParent,
             this,
             &DlgPrefAutoDJ::slotToggleRandomQueue);
 
+
     setScrollSafeGuardForAllInputWidgets(this);
 }
 
@@ -80,6 +81,10 @@ void DlgPrefAutoDJ::slotUpdate() {
     // Re-center the crossfader instantly when AutoDJ is disabled
     CenterXfaderCheckBox->setChecked(m_pConfig->getValue(
             ConfigKey("[Auto DJ]", "center_xfader_when_disabling"), false));
+
+    // Beatmatching / BPM Synchronization
+    SyncBpmMaxDiffSpinBox->setValue(m_pConfig->getValue(
+            ConfigKey("[Auto DJ]", "SyncBpmMaxDiff"), 15.0));
 }
 
 void DlgPrefAutoDJ::slotApply() {
@@ -100,6 +105,9 @@ void DlgPrefAutoDJ::slotApply() {
 
     m_pConfig->setValue(ConfigKey("[Auto DJ]", "center_xfader_when_disabling"),
             CenterXfaderCheckBox->isChecked());
+
+    m_pConfig->setValue(ConfigKey("[Auto DJ]", "SyncBpmMaxDiff"),
+            SyncBpmMaxDiffSpinBox->value());
 }
 
 void DlgPrefAutoDJ::slotResetToDefaults() {
@@ -115,6 +123,8 @@ void DlgPrefAutoDJ::slotResetToDefaults() {
     RandomQueueMinimumSpinBox->setValue(5);
 
     CenterXfaderCheckBox->setChecked(false);
+
+    SyncBpmMaxDiffSpinBox->setValue(15.0);
 }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
@@ -136,3 +146,4 @@ void DlgPrefAutoDJ::slotToggleRandomQueue(int buttonState) {
 #endif
     RandomQueueMinimumSpinBox->setEnabled(buttonState == Qt::Checked);
 }
+

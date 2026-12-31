@@ -609,6 +609,8 @@ WLibrarySidebar::branch:open:!has-children:has-siblings:selected {
 
 #LibraryFeatureControls QPushButton:focus,
 #fadeModeCombobox:focus,
+#comboBoxTransitionStrategy:focus,
+#comboBoxTransitionUnit:focus,
 #spinBoxTransition:focus {
   outline: none;
 }
@@ -906,6 +908,10 @@ WEffectChainPresetSelector QAbstractScrollArea,
 WSearchLineEdit QAbstractScrollArea,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy,
+#comboBoxTransitionUnit,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea,
 #LibraryFeatureControls QPushButton,
 #LibraryFeatureControls QLabel,
 #LibraryFeatureControls QRadioButton {
@@ -2098,7 +2104,11 @@ WEffectChainPresetSelector QAbstractScrollArea,
 WSearchLineEdit::item:!selected,
 WSearchLineEdit QAbstractScrollArea,
 #fadeModeCombobox::item:!selected,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy::item:!selected,
+#comboBoxTransitionUnit::item:!selected,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   color: #c1cabe;
   background-color: #201f1f;
 }
@@ -2115,7 +2125,9 @@ WCoverArtMenu,
 WEffectSelector QAbstractScrollArea,
 WEffectChainPresetSelector QAbstractScrollArea,
 WSearchLineEdit QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   border-width: 1px;
   border-style: solid;
   border-color: #aaa;
@@ -2150,7 +2162,11 @@ WSearchLineEdit QAbstractScrollArea,
   WSearchLineEdit::item:selected,
   WSearchLineEdit::indicator:unchecked:selected,
   #fadeModeCombobox::item:selected,
-  #fadeModeCombobox::indicator:unchecked:selected {
+  #fadeModeCombobox::indicator:unchecked:selected,
+  #comboBoxTransitionStrategy::item:selected,
+  #comboBoxTransitionUnit::item:selected,
+  #comboBoxTransitionStrategy::indicator:unchecked:selected,
+  #comboBoxTransitionUnit::indicator:unchecked:selected {
     background-color: #565353;
     color: #fff;
     /* remove OS focus indicator */
@@ -2170,7 +2186,9 @@ WSearchLineEdit QAbstractScrollArea,
     WEffectSelector::item:selected,
     WEffectChainPresetSelector::item:selected,
     WSearchLineEdit::item:selected,
-    #fadeModeCombobox::item:selected {
+    #fadeModeCombobox::item:selected,
+    #comboBoxTransitionStrategy::item:selected,
+    #comboBoxTransitionUnit::item:selected {
       border: 0px;
     }
 
@@ -2212,14 +2230,18 @@ WSearchLineEdit QAbstractScrollArea,
 
 WEffectSelector:!editable,
 WEffectChainPresetSelector:!editable,
-#fadeModeCombobox:!editable {
+#fadeModeCombobox:!editable,
+#comboBoxTransitionStrategy:!editable,
+#comboBoxTransitionUnit:!editable {
   color: #c1cabe;
   /* The 3D frame on the combo box becomes flat when you give it a border */
   border: 1px solid #444342;
   border-radius: 3px;
   }
   WEffectSelector:!editable,
-  #fadeModeCombobox:!editable {
+  #fadeModeCombobox:!editable,
+  #comboBoxTransitionStrategy:!editable,
+  #comboBoxTransitionUnit:!editable {
     font: 15px;
   }
   WEffectChainPresetSelector:!editable {
@@ -2236,7 +2258,9 @@ WEffectChainPresetSelector:!editable:on {
   padding: 0px 6px;
   background-color: #404040;
 }
-#fadeModeCombobox {
+#fadeModeCombobox,
+#comboBoxTransitionStrategy,
+#comboBoxTransitionUnit {
   /* 1px is added in each dimension. 20+1+1 = 22 = button height */
   height: 20px;
   padding: 0px 6px;
@@ -2245,19 +2269,25 @@ WEffectChainPresetSelector:!editable:on {
 
   WEffectSelector:!editable:hover,
   WEffectChainPresetSelector:!editable:hover,
-  #fadeModeCombobox:!editable:hover {
+  #fadeModeCombobox:!editable:hover,
+  #comboBoxTransitionStrategy:!editable:hover,
+  #comboBoxTransitionUnit:!editable:hover {
     border: 1px ridge #015d8d;
   }
   WEffectSelector::drop-down,
   WEffectChainPresetSelector::drop-down,
   WSearchLineEdit::drop-down,
   WEffectChainPresetSelector::drop-down,
-  #fadeModeCombobox::drop-down {
+  #fadeModeCombobox::drop-down,
+  #comboBoxTransitionStrategy::drop-down,
+  #comboBoxTransitionUnit::drop-down {
     /* This causes the Qt theme's widget style to magically not apply. Go figure. */
     border: 0;
   }
   WEffectSelector::down-arrow,
-  #fadeModeCombobox::down-arrow {
+  #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionStrategy::down-arrow,
+  #comboBoxTransitionUnit::down-arrow {
     width: 20px;
     height: 20px;
   }
@@ -2268,19 +2298,25 @@ WEffectChainPresetSelector:!editable:on {
   WEffectSelector::down-arrow,
   WSearchLineEdit::down-arrow,
   WEffectChainPresetSelector::down-arrow,
-  #fadeModeCombobox::down-arrow {
+  #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionStrategy::down-arrow,
+  #comboBoxTransitionUnit::down-arrow {
     image: url(skin:/../Deere/icon/ic_chevron_down_48px.svg);
   }
   /* currently loaded effect */
   WEffectSelector::checked,
   WEffectChainPresetSelector::checked,
-  #fadeModeCombobox::checked {
+  #fadeModeCombobox::checked,
+  #comboBoxTransitionStrategy::checked,
+  #comboBoxTransitionUnit::checked {
     color: #4495F4;
     font-weight: bold;
   }
   WEffectSelector::indicator:checked,
   WEffectChainPresetSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionStrategy::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
     /* checkbox container is 28 x 22px;
       use margin + border to create a square checkbox sized like kill buttons */
     margin: 2px 0px 2px 5px;
@@ -2322,7 +2358,15 @@ WSearchLineEdit::indicator:unchecked,
 #fadeModeCombobox::checked,
 #fadeModeCombobox::indicator,
 #fadeModeCombobox::drop-down,
-#fadeModeCombobox::indicator:unchecked {
+#fadeModeCombobox::indicator:unchecked,
+#comboBoxTransitionStrategy::checked,
+#comboBoxTransitionUnit::checked,
+#comboBoxTransitionStrategy::indicator,
+#comboBoxTransitionUnit::indicator,
+#comboBoxTransitionStrategy::drop-down,
+#comboBoxTransitionUnit::drop-down,
+#comboBoxTransitionStrategy::indicator:unchecked,
+#comboBoxTransitionUnit::indicator:unchecked {
   padding: 0px;
   margin: 0px;
   image: none;
@@ -2384,7 +2428,9 @@ WTrackMenu QMenu QCheckBox::indicator:checked {
 WTrackTableViewHeader QMenu::indicator:checked,
 WEffectSelector::indicator:checked,
 WEffectChainPresetSelector::indicator:checked,
-#fadeModeCombobox::indicator:checked {
+#fadeModeCombobox::indicator:checked,
+#comboBoxTransitionStrategy::indicator:checked,
+#comboBoxTransitionUnit::indicator:checked {
   image: url(skin:/../Deere/icon/ic_library_checkmark_blue.svg);
 }
 
@@ -2419,7 +2465,11 @@ WEffectSelector::indicator:unchecked:selected,
 WEffectChainPresetSelector::indicator:unchecked,
 WEffectChainPresetSelector::indicator:unchecked:selected,
 #fadeModeCombobox::indicator:unchecked,
-#fadeModeCombobox::indicator:unchecked:selected {
+#fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionStrategy::indicator:unchecked,
+#comboBoxTransitionUnit::indicator:unchecked,
+#comboBoxTransitionStrategy::indicator:unchecked:selected,
+#comboBoxTransitionUnit::indicator:unchecked:selected {
   image: none;
 }
 /* common styles for WEffectSelector, QMenu, QToolTip */

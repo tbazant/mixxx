@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QSignalBlocker>
 
 #include "controllers/keyboard/keyboardeventfilter.h"
 #include "library/library.h"
@@ -120,9 +121,8 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "Repeat the playlist");
     QString spinBoxTransitionTooltip = tr(
             "Determines the duration of the transition");
-    QString labelTransitionTooltip = tr(
-            // "sec" as in seconds
-            "Seconds");
+    QString transitionUnitTooltip = tr(
+            "Determines whether the transition duration is measured in seconds or beats");
     QString fadeModeTooltip = tr(
             "Auto DJ Fade Modes\n"
             "\n"
@@ -149,7 +149,33 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "\n"
             "Skip Silence Start Full Volume:\n"
             "The same as Skip Silence, but starting transitions with a centered\n"
-            "crossfader, so that the intro starts at full volume.\n");
+            "crossfader, so that the intro starts at full volume.\n"
+            "\n"
+            "Beatmatch at outro/intro end:\n"
+            "Beatmatch and synchronize BPM between tracks, aligning the outro end\n"
+            "of the current track with the intro end of the next track.\n");
+
+    QString transitionStrategyTooltip =
+            tr("Transition Strategy\n"
+               "\n"
+               "None:\n"
+               "Leave the transition without effect.\n"
+               "\n"
+               "Swap Bass:\n"
+               "Turn the next track's Low EQ (bass) knob to 0 at the start of the transition,\n"
+               "and when the crossfader is in the middle (50% of the transition), turn the next track's\n"
+               "Low EQ to default and turn the old track's Low EQ knob to 0.\n"
+               "\n"
+               "Filter In:\n"
+               "Set the next track's QuickEffect filter to 0 at the start of the transition\n"
+               "and slowly increase it to reach 0.5 (neutral) at the transition middle.\n"
+               "\n"
+               "Filter Out:\n"
+               "Turn the current track's QuickEffect filter from 0.5 at the start of the transition\n"
+               "to 1 at the transition middle.\n"
+               "\n"
+               "Random:\n"
+               "Select a random transition strategy each time a transition occurs.\n");
 
     pushButtonFadeNow->setToolTip(fadeBtnTooltip);
     pushButtonSkipNext->setToolTip(skipBtnTooltip);
@@ -157,11 +183,15 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     pushButtonAddRandomTrack->setToolTip(addRandomTrackBtnTooltip);
     pushButtonRepeatPlaylist->setToolTip(repeatBtnTooltip);
     spinBoxTransition->setToolTip(spinBoxTransitionTooltip);
-    labelTransitionAppendix->setToolTip(labelTransitionTooltip);
+    comboBoxTransitionUnit->setToolTip(transitionUnitTooltip);
     fadeModeCombobox->setToolTip(fadeModeTooltip);
+    comboBoxTransitionStrategy->setToolTip(transitionStrategyTooltip);
 
     // Prevent the interactive widgets from being focused with Tab or Shift+Tab
     fadeModeCombobox->setFocusPolicy(Qt::ClickFocus);
+    comboBoxTransitionStrategy->setFocusPolicy(Qt::ClickFocus);
+    comboBoxTransitionUnit->setFocusPolicy(Qt::NoFocus);
+    comboBoxTransitionUnit->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     spinBoxTransition->setFocusPolicy(Qt::ClickFocus);
     // work around QLineEdit being protected
     QLineEdit* lineEditTransition(spinBoxTransition->findChild<QLineEdit*>());
@@ -169,10 +199,34 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     // Needed to catch Enter, Return and Escape keypresses
     lineEditTransition->installEventFilter(this);
 
+    // Setup DlgAutoDJ UI based on the current AutoDJProcessor state before
+    // connecting signals to avoid clamping or default values overwriting settings.
+    {
+        const QSignalBlocker blocker(spinBoxTransition);
+        if (m_pAutoDJProcessor->getTransitionUnit() == AutoDJProcessor::TransitionUnit::Beats) {
+            spinBoxTransition->setRange(1, 256);
+            spinBoxTransition->setValue(m_pAutoDJProcessor->getTransitionBeats());
+        } else {
+            spinBoxTransition->setRange(-99, 99);
+            spinBoxTransition->setValue(static_cast<int>(m_pAutoDJProcessor->getTransitionTime()));
+        }
+    }
+
     connect(spinBoxTransition,
             QOverload<int>::of(&QSpinBox::valueChanged),
             this,
             &DlgAutoDJ::transitionSliderChanged);
+
+    comboBoxTransitionUnit->addItem(tr("sec."),
+            static_cast<int>(AutoDJProcessor::TransitionUnit::Seconds));
+    comboBoxTransitionUnit->addItem(tr("beats"),
+            static_cast<int>(AutoDJProcessor::TransitionUnit::Beats));
+    comboBoxTransitionUnit->setCurrentIndex(
+            comboBoxTransitionUnit->findData(static_cast<int>(m_pAutoDJProcessor->getTransitionUnit())));
+    connect(comboBoxTransitionUnit,
+            QOverload<int>::of(&QComboBox::activated),
+            this,
+            &DlgAutoDJ::slotTransitionUnitChanged);
 
     fadeModeCombobox->addItem(tr("Full Intro + Outro"),
             static_cast<int>(AutoDJProcessor::TransitionMode::FullIntroOutro));
@@ -184,12 +238,31 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             static_cast<int>(AutoDJProcessor::TransitionMode::FixedSkipSilence));
     fadeModeCombobox->addItem(tr("Skip Silence Start Full Volume"),
             static_cast<int>(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence));
+    fadeModeCombobox->addItem(tr("Beatmatch at outro/intro end"),
+            static_cast<int>(AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd));
     fadeModeCombobox->setCurrentIndex(
             fadeModeCombobox->findData(static_cast<int>(m_pAutoDJProcessor->getTransitionMode())));
     connect(fadeModeCombobox,
             QOverload<int>::of(&QComboBox::activated),
             this,
             &DlgAutoDJ::slotTransitionModeChanged);
+
+    comboBoxTransitionStrategy->addItem(tr("None"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::None));
+    comboBoxTransitionStrategy->addItem(tr("Swap Bass"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::SwapBass));
+    comboBoxTransitionStrategy->addItem(tr("Filter In"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::FilterIn));
+    comboBoxTransitionStrategy->addItem(tr("Filter Out"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::FilterOut));
+    comboBoxTransitionStrategy->addItem(tr("Random"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::Random));
+    comboBoxTransitionStrategy->setCurrentIndex(
+            comboBoxTransitionStrategy->findData(static_cast<int>(m_pAutoDJProcessor->getTransitionStrategy())));
+    connect(comboBoxTransitionStrategy,
+            QOverload<int>::of(&QComboBox::activated),
+            this,
+            &DlgAutoDJ::slotTransitionStrategyChanged);
 
     connect(pushButtonRepeatPlaylist,
             &QPushButton::clicked,
@@ -203,14 +276,26 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     pushButtonRepeatPlaylist->setChecked(repeatPlaylist);
     slotRepeatPlaylistChanged(repeatPlaylist);
 
-    // Setup DlgAutoDJ UI based on the current AutoDJProcessor state. Keep in
-    // mind that AutoDJ may already be active when DlgAutoDJ is created (due to
-    // skin changes, etc.).
-    spinBoxTransition->setValue(static_cast<int>(m_pAutoDJProcessor->getTransitionTime()));
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::transitionTimeChanged,
             this,
             &DlgAutoDJ::transitionTimeChanged);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::transitionBeatsChanged,
+            this,
+            &DlgAutoDJ::transitionBeatsChanged);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::transitionUnitChanged,
+            this,
+            &DlgAutoDJ::transitionUnitChanged);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::transitionStrategyChanged,
+            this,
+            [this](AutoDJProcessor::TransitionStrategy strategy) {
+                const QSignalBlocker blocker(comboBoxTransitionStrategy);
+                comboBoxTransitionStrategy->setCurrentIndex(
+                        comboBoxTransitionStrategy->findData(static_cast<int>(strategy)));
+            });
 
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::autoDJError,
@@ -303,11 +388,54 @@ void DlgAutoDJ::autoDJError(AutoDJProcessor::AutoDJError error) {
 }
 
 void DlgAutoDJ::transitionTimeChanged(int time) {
-    spinBoxTransition->setValue(time);
+    if (m_pAutoDJProcessor->getTransitionUnit() == AutoDJProcessor::TransitionUnit::Seconds) {
+        const QSignalBlocker blocker(spinBoxTransition);
+        spinBoxTransition->setValue(time);
+    }
+}
+
+void DlgAutoDJ::transitionBeatsChanged(int beats) {
+    if (m_pAutoDJProcessor->getTransitionUnit() == AutoDJProcessor::TransitionUnit::Beats) {
+        const QSignalBlocker blocker(spinBoxTransition);
+        spinBoxTransition->setValue(beats);
+    }
+}
+
+void DlgAutoDJ::transitionUnitChanged(AutoDJProcessor::TransitionUnit unit) {
+    comboBoxTransitionUnit->setCurrentIndex(
+            comboBoxTransitionUnit->findData(static_cast<int>(unit)));
+    const QSignalBlocker blocker(spinBoxTransition);
+    if (unit == AutoDJProcessor::TransitionUnit::Beats) {
+        spinBoxTransition->setRange(1, 256);
+        spinBoxTransition->setValue(m_pAutoDJProcessor->getTransitionBeats());
+    } else {
+        spinBoxTransition->setRange(-99, 99);
+        spinBoxTransition->setValue(static_cast<int>(m_pAutoDJProcessor->getTransitionTime()));
+    }
 }
 
 void DlgAutoDJ::transitionSliderChanged(int value) {
-    m_pAutoDJProcessor->setTransitionTime(value);
+    if (m_pAutoDJProcessor->getTransitionUnit() == AutoDJProcessor::TransitionUnit::Beats) {
+        m_pAutoDJProcessor->setTransitionBeats(value);
+    } else {
+        m_pAutoDJProcessor->setTransitionTime(value);
+    }
+}
+
+void DlgAutoDJ::slotTransitionUnitChanged(int index) {
+    AutoDJProcessor::TransitionUnit unit =
+            static_cast<AutoDJProcessor::TransitionUnit>(
+                    comboBoxTransitionUnit->itemData(index).toInt());
+    m_pAutoDJProcessor->setTransitionUnit(unit);
+    const QSignalBlocker blocker(spinBoxTransition);
+    if (unit == AutoDJProcessor::TransitionUnit::Beats) {
+        spinBoxTransition->setRange(1, 256);
+        spinBoxTransition->setValue(m_pAutoDJProcessor->getTransitionBeats());
+    } else {
+        spinBoxTransition->setRange(-99, 99);
+        spinBoxTransition->setValue(static_cast<int>(m_pAutoDJProcessor->getTransitionTime()));
+    }
+    ControlObject::set(ConfigKey("[Library]", "refocus_prev_widget"), 1);
 }
 
 void DlgAutoDJ::autoDJStateChanged(AutoDJProcessor::AutoDJState state) {
@@ -341,11 +469,27 @@ void DlgAutoDJ::autoDJStateChanged(AutoDJProcessor::AutoDJState state) {
 }
 
 void DlgAutoDJ::slotTransitionModeChanged(int newIndex) {
-    m_pAutoDJProcessor->setTransitionMode(
+    AutoDJProcessor::TransitionMode mode =
             static_cast<AutoDJProcessor::TransitionMode>(
-                    fadeModeCombobox->itemData(newIndex).toInt()));
+                    fadeModeCombobox->itemData(newIndex).toInt());
+    m_pAutoDJProcessor->setTransitionMode(mode);
+    if (mode == AutoDJProcessor::TransitionMode::BeatmatchIntroOutroEnd) {
+        if (m_pAutoDJProcessor->getTransitionUnit() != AutoDJProcessor::TransitionUnit::Beats) {
+            comboBoxTransitionUnit->setCurrentIndex(
+                    comboBoxTransitionUnit->findData(static_cast<int>(AutoDJProcessor::TransitionUnit::Beats)));
+            slotTransitionUnitChanged(comboBoxTransitionUnit->currentIndex());
+        }
+    }
     // Clicking on a transition mode item moves keyboard focus to the list widget.
     // Move focus back to the previously focused library widget.
+    ControlObject::set(ConfigKey("[Library]", "refocus_prev_widget"), 1);
+}
+
+void DlgAutoDJ::slotTransitionStrategyChanged(int newIndex) {
+    AutoDJProcessor::TransitionStrategy strategy =
+            static_cast<AutoDJProcessor::TransitionStrategy>(
+                    comboBoxTransitionStrategy->itemData(newIndex).toInt());
+    m_pAutoDJProcessor->setTransitionStrategy(strategy);
     ControlObject::set(ConfigKey("[Library]", "refocus_prev_widget"), 1);
 }
 

@@ -70,6 +70,10 @@ WSearchLineEdit QAbstractScrollArea,
 WTrackPropertyEditor,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy,
+#comboBoxTransitionUnit,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea,
 /* With 'Ubuntu' font the header section titles would always be top-aligned... */
 WTrackTableViewHeader,
 WTrackTableViewHeader::section {
@@ -1750,7 +1754,9 @@ decks, samplers, mic, aux, fx */
 
   WEffectSelector,
   WEffectChainPresetSelector,
-  #fadeModeCombobox {
+  #fadeModeCombobox,
+  #comboBoxTransitionStrategy,
+  #comboBoxTransitionUnit {
     font-size: 13px/13px;
     /* On Linux this is applied to both effect name and effect list. */
     }
@@ -1769,7 +1775,9 @@ decks, samplers, mic, aux, fx */
       border-top-left-radius: 0px;
       border-bottom-left-radius: 0px;
     }
-    #fadeModeCombobox {
+    #fadeModeCombobox,
+    #comboBoxTransitionStrategy,
+    #comboBoxTransitionUnit {
       border: 1px solid #666;
       margin: 0px 0px 2px 1px;
       padding: 1px 3px;
@@ -1793,7 +1801,9 @@ decks, samplers, mic, aux, fx */
 
   WEffectSelector::drop-down,
   WEffectChainPresetSelector::drop-down,
-  #fadeModeCombobox::drop-down {
+  #fadeModeCombobox::drop-down,
+  #comboBoxTransitionStrategy::drop-down,
+  #comboBoxTransitionUnit::drop-down {
     border: 0px;
     margin: 0px;
     padding: 0px;
@@ -1838,7 +1848,9 @@ decks, samplers, mic, aux, fx */
 
   WEffectSelector::down-arrow,
   WSearchLineEdit::down-arrow,
-  #fadeModeCombobox::down-arrow {
+  #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionStrategy::down-arrow,
+  #comboBoxTransitionUnit::down-arrow {
     /* With a fixed size and the skin being scaled
     * button icon is not scaled
     * bg-color is applied only to the icon rectangle
@@ -1849,7 +1861,9 @@ decks, samplers, mic, aux, fx */
     }
     WEffectSelector::down-arrow:hover,
     WSearchLineEdit::down-arrow:hover,
-    #fadeModeCombobox::down-arrow:hover {
+    #fadeModeCombobox::down-arrow:hover,
+    #comboBoxTransitionStrategy::down-arrow:hover,
+    #comboBoxTransitionUnit::down-arrow:hover {
       image: url(skin:/../Tango/buttons/btn_arrow_down_fx_hover.svg) no-repeat center center;
     }
   WEffectChainPresetSelector::down-arrow {
@@ -1862,7 +1876,9 @@ decks, samplers, mic, aux, fx */
   WEffectSelector QAbstractScrollArea,
   WEffectChainPresetSelector QAbstractScrollArea,
   WSearchLineEdit QAbstractScrollArea,
-  #fadeModeCombobox QAbstractScrollArea {
+  #fadeModeCombobox QAbstractScrollArea,
+  #comboBoxTransitionStrategy QAbstractScrollArea,
+  #comboBoxTransitionUnit QAbstractScrollArea {
     border-radius: 2px;
     margin: 0px;
   }
@@ -1876,7 +1892,9 @@ decks, samplers, mic, aux, fx */
   /* selected item */
   WEffectSelector::checked,
   WEffectChainPresetSelector::checked,
-  #fadeModeCombobox::checked {
+  #fadeModeCombobox::checked,
+  #comboBoxTransitionStrategy::checked,
+  #comboBoxTransitionUnit::checked {
     /* not applied
     padding-left: 5px;
     font-weight: bold;
@@ -1887,7 +1905,9 @@ decks, samplers, mic, aux, fx */
   /* tick mark frame */
   WEffectSelector::indicator:checked,
   WEffectChainPresetSelector::indicator:checked,
-  #fadeModeCombobox::indicator:checked {
+  #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionStrategy::indicator:checked,
+  #comboBoxTransitionUnit::indicator:checked {
   /* This is sufficient to completely hide the tick mark,
     but this alone would show an empty, shadowed box instead of tick mark:  */
     /* This should decrease the tick mark's left & right margin but is not respected
@@ -1910,7 +1930,9 @@ decks, samplers, mic, aux, fx */
   so set desired size in the svg itself. */
   WEffectSelector::item:selected,
   WEffectChainPresetSelector::item:selected,
-  #fadeModeCombobox::item:selected {
+  #fadeModeCombobox::item:selected,
+  #comboBoxTransitionStrategy::item:selected,
+  #comboBoxTransitionUnit::item:selected {
     border: 0px;
   }
 
@@ -2246,7 +2268,15 @@ WSearchLineEdit::drop-down,
 #fadeModeCombobox::checked,
 #fadeModeCombobox::indicator,
 #fadeModeCombobox::indicator:unchecked,
-#fadeModeCombobox::drop-down {
+#fadeModeCombobox::drop-down,
+#comboBoxTransitionStrategy::checked,
+#comboBoxTransitionUnit::checked,
+#comboBoxTransitionStrategy::indicator,
+#comboBoxTransitionUnit::indicator,
+#comboBoxTransitionStrategy::indicator:unchecked,
+#comboBoxTransitionUnit::indicator:unchecked,
+#comboBoxTransitionStrategy::drop-down,
+#comboBoxTransitionUnit::drop-down {
   padding: 0px;
   margin: 0px;
   image: none;
@@ -2344,7 +2374,13 @@ WEffectChainPresetButton QMenu QCheckBox,
 WSearchLineEdit QAbstractScrollArea,
 #fadeModeCombobox,
 #fadeModeCombobox QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea::item {
+#fadeModeCombobox QAbstractScrollArea::item,
+#comboBoxTransitionStrategy,
+#comboBoxTransitionUnit,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea,
+#comboBoxTransitionStrategy QAbstractScrollArea::item,
+#comboBoxTransitionUnit QAbstractScrollArea::item {
   background-color: #1a1a1a;
   color: #ccc;
   }
@@ -2363,7 +2399,9 @@ WEffectSelector QAbstractScrollArea,
 WEffectChainPresetButton QMenu,
 WEffectChainPresetSelector QAbstractScrollArea,
 WSearchLineEdit QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   border: 1px solid #888;
   border-radius: 2px;
   }
@@ -2403,7 +2441,9 @@ WEffectChainPresetButton QMenu QCheckBox:selected,
 WEffectChainPresetButton QMenu QCheckBox:focus,
 WEffectChainPresetButton QMenu QCheckBox:hover,
 WSearchLineEdit::item:selected,
-#fadeModeCombobox::item:selected {
+#fadeModeCombobox::item:selected,
+#comboBoxTransitionStrategy::item:selected,
+#comboBoxTransitionUnit::item:selected {
   background-color: #555;
   color: #fff;
   /* remove OS focus indicator */
@@ -2986,7 +3026,9 @@ Library features and their buttons:
     color: #888;
     }
   #LibraryFeatureControls QPushButton:hover,
-  #fadeModeCombobox:hover {
+  #fadeModeCombobox:hover,
+  #comboBoxTransitionStrategy:hover,
+  #comboBoxTransitionUnit:hover {
     border: 1px solid #888;
     }
   #LibraryFeatureControls QPushButton:unchecked {
@@ -3226,7 +3268,11 @@ WEffectSelector::indicator:unchecked:selected,
 WEffectChainPresetSelector::indicator::unchecked,
 WEffectChainPresetSelector::indicator::unchecked:selected,
 #fadeModeCombobox::indicator:unchecked,
-#fadeModeCombobox::indicator:unchecked:selected {
+#fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionStrategy::indicator:unchecked,
+#comboBoxTransitionUnit::indicator:unchecked,
+#comboBoxTransitionStrategy::indicator:unchecked:selected,
+#comboBoxTransitionUnit::indicator:unchecked:selected {
   image: none;
 }
 

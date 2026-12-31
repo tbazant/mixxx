@@ -96,7 +96,9 @@ WEffectChainPresetButton QMenu,
 WEffectSelector QAbstractScrollArea,
 WEffectChainPresetSelector QAbstractScrollArea,
 WSearchLineEdit QAbstractScrollArea,
-#fadeModeCombobox QAbstractScrollArea {
+#fadeModeCombobox QAbstractScrollArea,
+#comboBoxTransitionStrategy QAbstractScrollArea,
+#comboBoxTransitionUnit QAbstractScrollArea {
   padding: 0.15em;
 }
 
