@@ -155,6 +155,28 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "Beatmatch and synchronize BPM between tracks, aligning the outro end\n"
             "of the current track with the intro end of the next track.\n");
 
+    QString transitionStrategyTooltip =
+            tr("Transition Strategy\n"
+               "\n"
+               "None:\n"
+               "Leave the transition without effect.\n"
+               "\n"
+               "Swap Bass:\n"
+               "Turn the next track's Low EQ (bass) knob to 0 at the start of the transition,\n"
+               "and when the crossfader is in the middle (50% of the transition), turn the next track's\n"
+               "Low EQ to default and turn the old track's Low EQ knob to 0.\n"
+               "\n"
+               "Filter In:\n"
+               "Set the next track's QuickEffect filter to 0 at the start of the transition\n"
+               "and slowly increase it to reach 0.5 (neutral) at the transition middle.\n"
+               "\n"
+               "Filter Out:\n"
+               "Turn the current track's QuickEffect filter from 0.5 at the start of the transition\n"
+               "to 1 at the transition middle.\n"
+               "\n"
+               "Random:\n"
+               "Select a random transition strategy each time a transition occurs.\n");
+
     pushButtonFadeNow->setToolTip(fadeBtnTooltip);
     pushButtonSkipNext->setToolTip(skipBtnTooltip);
     pushButtonShuffle->setToolTip(shuffleBtnTooltip);
@@ -163,9 +185,11 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     spinBoxTransition->setToolTip(spinBoxTransitionTooltip);
     comboBoxTransitionUnit->setToolTip(transitionUnitTooltip);
     fadeModeCombobox->setToolTip(fadeModeTooltip);
+    comboBoxTransitionStrategy->setToolTip(transitionStrategyTooltip);
 
     // Prevent the interactive widgets from being focused with Tab or Shift+Tab
     fadeModeCombobox->setFocusPolicy(Qt::ClickFocus);
+    comboBoxTransitionStrategy->setFocusPolicy(Qt::ClickFocus);
     comboBoxTransitionUnit->setFocusPolicy(Qt::NoFocus);
     comboBoxTransitionUnit->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     spinBoxTransition->setFocusPolicy(Qt::ClickFocus);
@@ -223,6 +247,23 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             this,
             &DlgAutoDJ::slotTransitionModeChanged);
 
+    comboBoxTransitionStrategy->addItem(tr("None"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::None));
+    comboBoxTransitionStrategy->addItem(tr("Swap Bass"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::SwapBass));
+    comboBoxTransitionStrategy->addItem(tr("Filter In"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::FilterIn));
+    comboBoxTransitionStrategy->addItem(tr("Filter Out"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::FilterOut));
+    comboBoxTransitionStrategy->addItem(tr("Random"),
+            static_cast<int>(AutoDJProcessor::TransitionStrategy::Random));
+    comboBoxTransitionStrategy->setCurrentIndex(
+            comboBoxTransitionStrategy->findData(static_cast<int>(m_pAutoDJProcessor->getTransitionStrategy())));
+    connect(comboBoxTransitionStrategy,
+            QOverload<int>::of(&QComboBox::activated),
+            this,
+            &DlgAutoDJ::slotTransitionStrategyChanged);
+
     connect(pushButtonRepeatPlaylist,
             &QPushButton::clicked,
             this,
@@ -247,6 +288,14 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             &AutoDJProcessor::transitionUnitChanged,
             this,
             &DlgAutoDJ::transitionUnitChanged);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::transitionStrategyChanged,
+            this,
+            [this](AutoDJProcessor::TransitionStrategy strategy) {
+                const QSignalBlocker blocker(comboBoxTransitionStrategy);
+                comboBoxTransitionStrategy->setCurrentIndex(
+                        comboBoxTransitionStrategy->findData(static_cast<int>(strategy)));
+            });
 
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::autoDJError,
@@ -433,6 +482,14 @@ void DlgAutoDJ::slotTransitionModeChanged(int newIndex) {
     }
     // Clicking on a transition mode item moves keyboard focus to the list widget.
     // Move focus back to the previously focused library widget.
+    ControlObject::set(ConfigKey("[Library]", "refocus_prev_widget"), 1);
+}
+
+void DlgAutoDJ::slotTransitionStrategyChanged(int newIndex) {
+    AutoDJProcessor::TransitionStrategy strategy =
+            static_cast<AutoDJProcessor::TransitionStrategy>(
+                    comboBoxTransitionStrategy->itemData(newIndex).toInt());
+    m_pAutoDJProcessor->setTransitionStrategy(strategy);
     ControlObject::set(ConfigKey("[Library]", "refocus_prev_widget"), 1);
 }
 

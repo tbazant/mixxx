@@ -32,8 +32,11 @@ WEffectSelector::indicator:unchecked,
 #fadeModeCombobox QAbstractScrollArea,
 #fadeModeCombobox::item,
 #fadeModeCombobox::indicator:unchecked,
+#comboBoxTransitionStrategy QAbstractScrollArea,
 #comboBoxTransitionUnit QAbstractScrollArea,
+#comboBoxTransitionStrategy::item,
 #comboBoxTransitionUnit::item,
+#comboBoxTransitionStrategy::indicator:unchecked,
 #comboBoxTransitionUnit::indicator:unchecked {
   color: #000;
   background-color: #717171;
@@ -45,7 +48,9 @@ WEffectSelector::indicator:unchecked,
   #spinBoxTransition::down-button,
   #fadeModeCombobox,
   #fadeModeCombobox::down-arrow,
+  #comboBoxTransitionStrategy,
   #comboBoxTransitionUnit,
+  #comboBoxTransitionStrategy::down-arrow,
   #comboBoxTransitionUnit::down-arrow {
     color: #000;
     background-color: #5C5B5D;
@@ -78,7 +83,9 @@ WEffectSelector::item:selected,
 WEffectSelector::indicator:unchecked:selected,
 #fadeModeCombobox::item:selected,
 #fadeModeCombobox::indicator:unchecked:selected,
+#comboBoxTransitionStrategy::item:selected,
 #comboBoxTransitionUnit::item:selected,
+#comboBoxTransitionStrategy::indicator:unchecked:selected,
 #comboBoxTransitionUnit::indicator:unchecked:selected {
   background-color: #999;
   }
@@ -91,12 +98,14 @@ WEffectSelector::indicator:unchecked:selected,
   }
   WEffectSelector::indicator:unchecked:selected,
   #fadeModeCombobox::indicator:unchecked:selected,
+  #comboBoxTransitionStrategy::indicator:unchecked:selected,
   #comboBoxTransitionUnit::indicator:unchecked:selected {
     border-color: #999;
   }
   /* hover over checked effect */
   WEffectSelector::item:checked:selected,
   #fadeModeCombobox::item:checked:selected,
+  #comboBoxTransitionStrategy::item:checked:selected,
   #comboBoxTransitionUnit::item:checked:selected {
     background-color: #555;
   }
@@ -118,6 +127,7 @@ WEffectSelector::indicator:unchecked:selected,
   WTrackMenu QMenu QCheckBox::indicator:checked,
   WEffectSelector::indicator:checked,
   #fadeModeCombobox::indicator:checked,
+  #comboBoxTransitionStrategy::indicator:checked,
   #comboBoxTransitionUnit::indicator:checked {
     border-color: #111;
     background-color: #B79E00;

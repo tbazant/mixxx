@@ -105,6 +105,10 @@ class DeckAttributes : public QObject {
     void setFilterLow(double value);
     void resetFilterLow();
 
+    double quickEffectFilter() const;
+    void setQuickEffectFilter(double value);
+    void resetQuickEffectFilter();
+
     TrackPointer getLoadedTrack() const;
 
   signals:
@@ -162,6 +166,8 @@ class DeckAttributes : public QObject {
     ControlProxy m_keylock;
     ControlProxy m_filterLow;
     ControlProxy m_filterLowSetDefault;
+    ControlProxy m_quickEffectFilter;
+    ControlProxy m_quickEffectFilterSetDefault;
     BaseTrackPlayer* m_pPlayer;
 };
 
@@ -200,6 +206,14 @@ class AutoDJProcessor : public QObject {
         Beats = 1
     };
 
+    enum class TransitionStrategy {
+        None = 0,
+        SwapBass = 1,
+        FilterIn = 2,
+        FilterOut = 3,
+        Random = 4
+    };
+
     AutoDJProcessor(QObject* pParent,
                     UserSettingsPointer pConfig,
                     PlayerManagerInterface* pPlayerManager,
@@ -227,6 +241,16 @@ class AutoDJProcessor : public QObject {
         return m_transitionMode;
     }
 
+    TransitionStrategy getTransitionStrategy() const {
+        return m_transitionStrategy;
+    }
+
+    TransitionStrategy getActiveTransitionStrategy() const {
+        return m_activeTransitionStrategy;
+    }
+
+    virtual TransitionStrategy selectRandomStrategy() const;
+
     bool getSyncBpm() const {
         return m_bSyncBpm;
     }
@@ -248,6 +272,8 @@ class AutoDJProcessor : public QObject {
     void setTransitionUnit(TransitionUnit unit);
 
     void setTransitionMode(TransitionMode newMode);
+
+    void setTransitionStrategy(TransitionStrategy strategy);
 
     void setSyncBpm(bool enable);
 
@@ -273,6 +299,7 @@ class AutoDJProcessor : public QObject {
     void transitionBeatsChanged(int beats);
     void transitionUnitChanged(AutoDJProcessor::TransitionUnit unit);
     void transitionModeChanged(AutoDJProcessor::TransitionMode mode);
+    void transitionStrategyChanged(AutoDJProcessor::TransitionStrategy strategy);
     void syncBpmChanged(bool enabled);
     void randomTrackRequested(int tracksToAdd);
 
@@ -370,6 +397,8 @@ class AutoDJProcessor : public QObject {
     int m_transitionBeats;
     TransitionUnit m_transitionUnit;
     TransitionMode m_transitionMode;
+    TransitionStrategy m_transitionStrategy;
+    TransitionStrategy m_activeTransitionStrategy;
     bool m_bSyncBpm;
     double m_syncBpmMaxDiff;
     ControlPushButton m_syncBpmControl;

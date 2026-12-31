@@ -8,12 +8,15 @@
 #include "util/logger.h"
 #include "util/math.h"
 
+#include <QRandomGenerator>
+
 namespace {
 const mixxx::Logger kLogger("AutoDJ");
 const QString kPreferenceGroup = QStringLiteral("[Auto DJ]");
 const QString kControlGroup = QStringLiteral("[AutoDJ]");
 const char* kTransitionPreferenceName = "Transition";
 const char* kTransitionModePreferenceName = "TransitionMode";
+const char* kTransitionStrategyPreferenceName = "TransitionStrategy";
 const char* kTransitionUnitPreferenceName = "TransitionUnit";
 const char* kTransitionBeatsPreferenceName = "TransitionBeats";
 const char* kSyncBpmPreferenceName = "SyncBpm";
@@ -87,6 +90,8 @@ DeckAttributes::DeckAttributes(int index,
           m_keylock(group, QStringLiteral("keylock"), this, ControlFlag::AllowMissingOrInvalid),
           m_filterLow(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1"), this, ControlFlag::AllowMissingOrInvalid),
           m_filterLowSetDefault(QStringLiteral("[EqualizerRack1_%1_Effect1]").arg(group), QStringLiteral("parameter1_set_default"), this, ControlFlag::AllowMissingOrInvalid),
+          m_quickEffectFilter(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1"), this, ControlFlag::AllowMissingOrInvalid),
+          m_quickEffectFilterSetDefault(QStringLiteral("[QuickEffectRack1_%1]").arg(group), QStringLiteral("super1_set_default"), this, ControlFlag::AllowMissingOrInvalid),
           m_pPlayer(pPlayer) {
     connect(m_pPlayer, &BaseTrackPlayer::newTrackLoaded,
             this, &DeckAttributes::slotTrackLoaded);
@@ -239,6 +244,28 @@ void DeckAttributes::resetFilterLow() {
     }
 }
 
+double DeckAttributes::quickEffectFilter() const {
+    if (m_quickEffectFilter.valid()) {
+        return m_quickEffectFilter.get();
+    }
+    return 0.5;
+}
+
+void DeckAttributes::setQuickEffectFilter(double value) {
+    if (m_quickEffectFilter.valid()) {
+        m_quickEffectFilter.set(value);
+    }
+}
+
+void DeckAttributes::resetQuickEffectFilter() {
+    if (m_quickEffectFilterSetDefault.valid()) {
+        m_quickEffectFilterSetDefault.set(1.0);
+    }
+    if (m_quickEffectFilter.valid()) {
+        m_quickEffectFilter.set(0.5);
+    }
+}
+
 AutoDJProcessor::AutoDJProcessor(
         QObject* pParent,
         UserSettingsPointer pConfig,
@@ -312,6 +339,18 @@ AutoDJProcessor::AutoDJProcessor(
     m_transitionMode = m_pConfig->getValue(
             ConfigKey(kPreferenceGroup, kTransitionModePreferenceName),
             TransitionMode::FullIntroOutro);
+
+    int strategyInt = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kTransitionStrategyPreferenceName),
+            static_cast<int>(TransitionStrategy::None));
+    if (strategyInt < static_cast<int>(TransitionStrategy::None) ||
+            strategyInt > static_cast<int>(TransitionStrategy::Random)) {
+        strategyInt = static_cast<int>(TransitionStrategy::None);
+    }
+    m_transitionStrategy = static_cast<TransitionStrategy>(strategyInt);
+    m_activeTransitionStrategy = (m_transitionStrategy == TransitionStrategy::Random)
+            ? TransitionStrategy::None
+            : m_transitionStrategy;
 
     m_bSyncBpm = m_pConfig->getValue(
             ConfigKey(kPreferenceGroup, kSyncBpmPreferenceName),
@@ -1032,8 +1071,17 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
                                     << "playing" << thisDeckPlaying;
                 }
                 m_transitionProgress = 0.0;
-                m_eqTransitionActive = true;
-                applyEqTransition(thisDeck, otherDeck, 0.0);
+                if (m_transitionStrategy == TransitionStrategy::Random) {
+                    m_activeTransitionStrategy = selectRandomStrategy();
+                } else {
+                    m_activeTransitionStrategy = m_transitionStrategy;
+                }
+                if (m_activeTransitionStrategy != TransitionStrategy::None) {
+                    m_eqTransitionActive = true;
+                    applyEqTransition(thisDeck, otherDeck, 0.0);
+                } else {
+                    m_eqTransitionActive = false;
+                }
                 emitAutoDJStateChanged(m_eState);
 
                 const double toDeckFadeDistance =
@@ -1102,11 +1150,7 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
             }
             m_syncActive = false;
             m_transitionProgress = 1.0;
-            if (m_eqTransitionActive) {
-                thisDeck->resetFilterLow();
-                otherDeck->resetFilterLow();
-                m_eqTransitionActive = false;
-            }
+            resetEqControls();
             // Note: If the user has stopped the toDeck during the transition.
             // this deck just stops as well. In this case a stopped AutoDJ is accepted
             // because the use did it intentionally
@@ -1131,11 +1175,7 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
             }
             m_transitionProgress = transitionProgress;
             if (transitionProgress >= 1.0) {
-                if (m_eqTransitionActive) {
-                    thisDeck->resetFilterLow();
-                    otherDeck->resetFilterLow();
-                    m_eqTransitionActive = false;
-                }
+                resetEqControls();
             } else {
                 applyEqTransition(thisDeck, otherDeck, transitionProgress);
             }
@@ -2197,6 +2237,45 @@ void AutoDJProcessor::setTransitionMode(TransitionMode newMode) {
     }
 }
 
+void AutoDJProcessor::setTransitionStrategy(TransitionStrategy strategy) {
+    if (m_transitionStrategy == strategy) {
+        return;
+    }
+    m_transitionStrategy = strategy;
+    m_pConfig->setValue(
+            ConfigKey(kPreferenceGroup, kTransitionStrategyPreferenceName),
+            static_cast<int>(m_transitionStrategy));
+    if (m_eState == ADJ_LEFT_FADING || m_eState == ADJ_RIGHT_FADING) {
+        if (m_transitionStrategy == TransitionStrategy::Random) {
+            m_activeTransitionStrategy = selectRandomStrategy();
+        } else {
+            m_activeTransitionStrategy = m_transitionStrategy;
+        }
+        if (m_activeTransitionStrategy == TransitionStrategy::None) {
+            resetEqControls();
+        } else {
+            DeckAttributes* pFromDeck = (m_eState == ADJ_LEFT_FADING) ? getLeftDeck() : getRightDeck();
+            DeckAttributes* pToDeck = (m_eState == ADJ_LEFT_FADING) ? getRightDeck() : getLeftDeck();
+            if (pFromDeck && pToDeck) {
+                pFromDeck->resetFilterLow();
+                pToDeck->resetFilterLow();
+                pFromDeck->resetQuickEffectFilter();
+                pToDeck->resetQuickEffectFilter();
+                m_eqTransitionActive = true;
+                applyEqTransition(pFromDeck, pToDeck, m_transitionProgress);
+            }
+        }
+    } else {
+        m_activeTransitionStrategy = (m_transitionStrategy == TransitionStrategy::Random)
+                ? TransitionStrategy::None
+                : m_transitionStrategy;
+        if (m_transitionStrategy == TransitionStrategy::None) {
+            resetEqControls();
+        }
+    }
+    emit transitionStrategyChanged(m_transitionStrategy);
+}
+
 void AutoDJProcessor::setSyncBpm(bool enable) {
     if (m_bSyncBpm == enable) {
         return;
@@ -2341,6 +2420,18 @@ void AutoDJProcessor::applyBpmRamp(DeckAttributes* pDeck, double position) {
     m_bInBpmRamp = false;
 }
 
+AutoDJProcessor::TransitionStrategy AutoDJProcessor::selectRandomStrategy() const {
+    static const std::array<TransitionStrategy, 4> kRandomizeList = {
+            TransitionStrategy::None,
+            TransitionStrategy::SwapBass,
+            TransitionStrategy::FilterIn,
+            TransitionStrategy::FilterOut,
+    };
+    int index = QRandomGenerator::global()->bounded(
+            static_cast<int>(kRandomizeList.size()));
+    return kRandomizeList[index];
+}
+
 void AutoDJProcessor::applyEqTransition(
         DeckAttributes* pFromDeck,
         DeckAttributes* pToDeck,
@@ -2348,18 +2439,31 @@ void AutoDJProcessor::applyEqTransition(
     if (!pFromDeck || !pToDeck) {
         return;
     }
-    progress = math_clamp(progress, 0.0, 1.0);
-    double fromVal = 1.0;
-    double toVal = 1.0;
-    if (progress <= 0.5) {
-        fromVal = 1.0 - 2.0 * progress;
-        toVal = 2.0 * progress;
-    } else {
-        fromVal = 0.0;
-        toVal = 1.0;
+    if (m_activeTransitionStrategy == TransitionStrategy::None) {
+        return;
     }
-    pFromDeck->setFilterLow(fromVal);
-    pToDeck->setFilterLow(toVal);
+    progress = math_clamp(progress, 0.0, 1.0);
+    if (m_activeTransitionStrategy == TransitionStrategy::SwapBass) {
+        double fromVal = 1.0;
+        double toVal = 1.0;
+        if (progress < 0.5) {
+            fromVal = 1.0;
+            toVal = 0.0;
+        } else {
+            fromVal = 0.0;
+            toVal = 1.0;
+        }
+        pFromDeck->setFilterLow(fromVal);
+        pToDeck->setFilterLow(toVal);
+    } else if (m_activeTransitionStrategy == TransitionStrategy::FilterIn) {
+        double toVal = math_min(progress, 0.5);
+        pToDeck->setQuickEffectFilter(toVal);
+        pFromDeck->setQuickEffectFilter(0.5);
+    } else if (m_activeTransitionStrategy == TransitionStrategy::FilterOut) {
+        double fromVal = math_min(0.5 + progress, 1.0);
+        pFromDeck->setQuickEffectFilter(fromVal);
+        pToDeck->setQuickEffectFilter(0.5);
+    }
 }
 
 void AutoDJProcessor::resetEqControls() {
@@ -2367,6 +2471,7 @@ void AutoDJProcessor::resetEqControls() {
         for (const auto& pDeck : m_decks) {
             if (pDeck) {
                 pDeck->resetFilterLow();
+                pDeck->resetQuickEffectFilter();
             }
         }
         m_eqTransitionActive = false;
